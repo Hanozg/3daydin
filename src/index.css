@@ -1,0 +1,293 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    font-family: var(--font-sans);
+    background-color: #ead0aa;
+    color: #3a2618;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbar for modals */
+.efeler-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+.efeler-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.efeler-scroll::-webkit-scrollbar-track {
+  background: rgba(58, 38, 24, 0.08);
+}
+.efeler-scroll::-webkit-scrollbar-thumb {
+  background: rgba(185, 148, 100, 0.55);
+  border-radius: 3px;
+}
+
+/* Smooth CSS sky color & atmospheric lighting transition system for EfelerCanvas */
+@property --efeler-sky-zenith {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #787fa3;
+}
+
+@property --efeler-sky-mid {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #d6a684;
+}
+
+@property --efeler-sky-horizon {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: #e8cc9f;
+}
+
+@property --efeler-sun-halo {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(255, 206, 130, 0.42);
+}
+
+@property --efeler-ambient-tint {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(255, 196, 118, 0.14);
+}
+
+@property --efeler-vignette-color {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: rgba(120, 72, 34, 0.16);
+}
+
+@property --efeler-sun-x {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 18%;
+}
+
+@property --efeler-sun-y {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 26%;
+}
+
+.efeler-sky-backdrop,
+.efeler-lighting-overlay {
+  --efeler-sky-zenith: #787fa3;
+  --efeler-sky-mid: #d6a684;
+  --efeler-sky-horizon: #e8cc9f;
+  --efeler-sun-halo: rgba(255, 206, 130, 0.42);
+  --efeler-ambient-tint: rgba(255, 196, 118, 0.14);
+  --efeler-vignette-color: rgba(120, 72, 34, 0.16);
+  --efeler-sun-x: 18%;
+  --efeler-sun-y: 26%;
+
+  transition:
+    --efeler-sky-zenith 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-sky-mid 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-sky-horizon 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-sun-halo 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-ambient-tint 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-vignette-color 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-sun-x 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    --efeler-sun-y 2.4s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 2.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.efeler-cycle-morning .efeler-sky-backdrop,
+.efeler-cycle-morning .efeler-lighting-overlay {
+  --efeler-sky-zenith: #96bcd8;
+  --efeler-sky-mid: #d4e0dc;
+  --efeler-sky-horizon: #e8dfce;
+  --efeler-sun-halo: rgba(255, 232, 185, 0.28);
+  --efeler-ambient-tint: rgba(255, 234, 198, 0.09);
+  --efeler-vignette-color: rgba(96, 78, 56, 0.1);
+  --efeler-sun-x: 78%;
+  --efeler-sun-y: 22%;
+}
+
+.efeler-cycle-noon .efeler-sky-backdrop,
+.efeler-cycle-noon .efeler-lighting-overlay {
+  --efeler-sky-zenith: #7ab3d9;
+  --efeler-sky-mid: #bbd9e9;
+  --efeler-sky-horizon: #dce8ec;
+  --efeler-sun-halo: rgba(255, 248, 224, 0.18);
+  --efeler-ambient-tint: rgba(226, 242, 250, 0.05);
+  --efeler-vignette-color: rgba(45, 72, 92, 0.06);
+  --efeler-sun-x: 58%;
+  --efeler-sun-y: 12%;
+}
+
+.efeler-cycle-golden .efeler-sky-backdrop,
+.efeler-cycle-golden .efeler-lighting-overlay {
+  --efeler-sky-zenith: #787fa3;
+  --efeler-sky-mid: #d6a684;
+  --efeler-sky-horizon: #e8cc9f;
+  --efeler-sun-halo: rgba(255, 198, 118, 0.46);
+  --efeler-ambient-tint: rgba(255, 186, 98, 0.14);
+  --efeler-vignette-color: rgba(110, 66, 28, 0.16);
+  --efeler-sun-x: 18%;
+  --efeler-sun-y: 26%;
+}
+
+.efeler-cycle-evening .efeler-sky-backdrop,
+.efeler-cycle-evening .efeler-lighting-overlay {
+  --efeler-sky-zenith: #0d1324;
+  --efeler-sky-mid: #1a223a;
+  --efeler-sky-horizon: #262a3c;
+  --efeler-sun-halo: rgba(148, 178, 228, 0.12);
+  --efeler-ambient-tint: rgba(28, 42, 78, 0.2);
+  --efeler-vignette-color: rgba(8, 12, 24, 0.42);
+  --efeler-sun-x: 24%;
+  --efeler-sun-y: 16%;
+}
+
+.efeler-weather-rain .efeler-sky-backdrop,
+.efeler-weather-rain .efeler-lighting-overlay {
+  --efeler-sun-halo: rgba(180, 198, 214, 0.12);
+  --efeler-ambient-tint: rgba(102, 124, 146, 0.18);
+}
+
+.efeler-weather-storm .efeler-sky-backdrop,
+.efeler-weather-storm .efeler-lighting-overlay {
+  --efeler-sun-halo: rgba(120, 136, 158, 0.06);
+  --efeler-ambient-tint: rgba(46, 58, 78, 0.26);
+  --efeler-vignette-color: rgba(16, 22, 34, 0.48);
+}
+
+.efeler-weather-snow .efeler-sky-backdrop,
+.efeler-weather-snow .efeler-lighting-overlay {
+  --efeler-sun-halo: rgba(236, 242, 250, 0.18);
+  --efeler-ambient-tint: rgba(224, 236, 248, 0.15);
+}
+
+.efeler-sky-backdrop {
+  background:
+    radial-gradient(
+      circle at var(--efeler-sun-x) var(--efeler-sun-y),
+      var(--efeler-sun-halo) 0%,
+      transparent 58%
+    ),
+    linear-gradient(
+      180deg,
+      var(--efeler-sky-zenith) 0%,
+      var(--efeler-sky-mid) 44%,
+      var(--efeler-sky-horizon) 100%
+    );
+}
+
+.efeler-sky-stars {
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 14%, rgba(255, 250, 232, 0.85), transparent),
+    radial-gradient(1px 1px at 28% 8%, rgba(225, 238, 255, 0.78), transparent),
+    radial-gradient(1.5px 1.5px at 44% 18%, rgba(255, 245, 220, 0.9), transparent),
+    radial-gradient(1px 1px at 63% 11%, rgba(215, 232, 255, 0.75), transparent),
+    radial-gradient(1.3px 1.3px at 79% 21%, rgba(255, 250, 232, 0.85), transparent),
+    radial-gradient(1px 1px at 91% 12%, rgba(225, 238, 255, 0.72), transparent),
+    radial-gradient(1.2px 1.2px at 21% 31%, rgba(255, 248, 228, 0.65), transparent),
+    radial-gradient(1px 1px at 72% 33%, rgba(220, 235, 255, 0.65), transparent);
+  opacity: 0;
+  transition: opacity 2.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.efeler-cycle-golden .efeler-sky-stars {
+  opacity: 0.08;
+}
+.efeler-cycle-evening .efeler-sky-stars {
+  opacity: 0.82;
+}
+.efeler-weather-rain .efeler-sky-stars,
+.efeler-weather-storm .efeler-sky-stars {
+  opacity: 0.06;
+}
+
+.efeler-canvas-stage {
+  transform: translateZ(0);
+}
+
+.efeler-lighting-overlay {
+  background:
+    radial-gradient(
+      circle at var(--efeler-sun-x) var(--efeler-sun-y),
+      var(--efeler-ambient-tint) 0%,
+      transparent 65%
+    ),
+    radial-gradient(
+      ellipse at center,
+      transparent 54%,
+      var(--efeler-vignette-color) 100%
+    );
+  opacity: 0.9;
+}
+
+.efeler-cycle-noon .efeler-lighting-overlay {
+  opacity: 0.28;
+}
+.efeler-cycle-golden .efeler-lighting-overlay {
+  opacity: 0.45;
+}
+.efeler-cycle-evening .efeler-lighting-overlay {
+  opacity: 0.72;
+}
+
+/* MapLibre GL JS container & pastel Aydın attribution styling */
+.efeler-canvas-stage .maplibregl-map {
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-sans);
+  background-color: #f4ebd9;
+}
+
+.efeler-canvas-stage .maplibregl-canvas {
+  outline: none;
+  touch-action: none;
+}
+
+.efeler-canvas-stage .maplibregl-ctrl-bottom-right {
+  bottom: 4px;
+  right: 6px;
+  z-index: 5;
+}
+
+.efeler-canvas-stage .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgba(247, 238, 220, 0.78);
+  border: 1px solid rgba(185, 148, 100, 0.55);
+  color: #5d4634;
+  font-size: 10px;
+}
+
+.efeler-canvas-stage .maplibregl-ctrl-attrib a {
+  color: #7d5738;
+}
+
+
