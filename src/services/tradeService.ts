@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   Timestamp,
   where,
 } from 'firebase/firestore';
@@ -498,17 +497,5 @@ export async function claimOnlineEscrowProceeds(input: ClaimProceedsInput): Prom
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-}
-
-export async function appendStandaloneLedgerEntry(
-  uid: string,
-  entry: Omit<TradeLedgerEntry, 'uid'>
-): Promise<void> {
-  const path = `users/${uid}/tradeLedger/${entry.id}`;
-  try {
-    await setDoc(doc(db, 'users', uid, 'tradeLedger', entry.id), buildLedgerFirestoreDoc(uid, entry));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }

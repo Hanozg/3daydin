@@ -7,7 +7,6 @@ const _dummy = new THREE.Object3D();
 const _trailUp = new THREE.Vector3(0, 1, 0);
 const _trailDir = new THREE.Vector3();
 const _trailQuat = new THREE.Quaternion();
-const _trailPos = new THREE.Vector3();
 const _cloudWarm = new THREE.Color(0xfffaf0);
 const _cloudGolden = new THREE.Color(0xffdcb8);
 const _cloudNight = new THREE.Color(0x526180);

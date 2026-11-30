@@ -470,20 +470,6 @@ export function rbox(
   return painted;
 }
 
-export function rcyl(
-  rTop: number,
-  rBottom: number,
-  height: number,
-  hex: number,
-  radialSegments = 20,
-  paintOpts?: PaintOptions
-): THREE.BufferGeometry {
-  const raw = new THREE.CylinderGeometry(rTop, rBottom, height, radialSegments, 1);
-  const painted = paintGeometry(raw, hex, paintOpts);
-  raw.dispose();
-  return painted;
-}
-
 export function capsule(
   radius: number,
   length: number,

@@ -280,11 +280,3 @@ export const ANCIENT_SIGNPOST_POSITIONS: [number, number][] = SIGNPOST_REAL_LATL
 const [homeX, homeZ] = latLngToWorldXZ(PLAYER_HOME_REAL_LATLNG[0], PLAYER_HOME_REAL_LATLNG[1]);
 export const PLAYER_HOME_POS: [number, number] = [homeX, homeZ];
 export const PLAYER_HOME_DOOR_POS: [number, number] = [homeX + 12.5, homeZ];
-
-export const UPCOMING_ANCIENT_CITIES = [
-  'Nysa Antik Kenti (Sultanhisar)',
-  'Alabanda & Alinda (Çine / Karpuzlu)',
-  'Priene & Milet (Söke / Didim)',
-  'Afrodisias Antik Kenti (Karacasu)',
-  'Didyma Apollon Tapınağı (Didim)',
-];

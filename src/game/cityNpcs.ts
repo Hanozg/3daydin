@@ -4,7 +4,6 @@ import { COZY_ERRANDS } from '../data/efelerData';
 import { BUILDING_NPCS } from '../data/npcData';
 import {
   AvatarConfig,
-  AvatarHairStyle,
   BuildingNpcDef,
   ColliderBox,
   HeldTreatType,
@@ -12,6 +11,7 @@ import {
 import { CityMaterialLibrary } from './materials';
 import { mergeStaticGroupMeshes } from './meshMerge';
 import {
+  avatarConfigToAppearance,
   createSculptedHumanRig,
   SculptedHumanAppearance,
   SculptedHumanRig,
@@ -60,21 +60,6 @@ function getQuestMarkerMaterial(): THREE.MeshStandardMaterial {
 function hexToNum(hex: string | number): number {
   if (typeof hex === 'number') return hex;
   return Number.parseInt(hex.replace('#', ''), 16) || 0xffffff;
-}
-
-function avatarConfigToAppearance(cfg: AvatarConfig): SculptedHumanAppearance {
-  const hairStyle =
-    cfg.hairStyle === 'long' ? 'waves' : cfg.hairStyle === 'bun' ? 'bun' : 'short';
-  const hatStyle = cfg.hairStyle === 'kasket' ? 'newsboy' : 'none';
-  return {
-    skinHex: hexToNum(cfg.skinColor),
-    shirtHex: hexToNum(cfg.shirtColor),
-    pantsHex: hexToNum(cfg.pantsColor),
-    hairHex: hexToNum(cfg.hairColor),
-    scarfHex: SPARROW_PALETTE.wallCreamTrim,
-    hairStyle,
-    hatStyle,
-  };
 }
 
 function npcDefToAppearance(def: BuildingNpcDef): SculptedHumanAppearance {

@@ -272,7 +272,6 @@ class CozyAudioEngine {
   private musicGain: GainNode | null = null;
   private musicWarmFilter: BiquadFilterNode | null = null;
   private reverbNode: ConvolverNode | null = null;
-  private reverbReturn: GainNode | null = null;
   private musicReverbSend: GainNode | null = null;
   private ambientGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
@@ -408,7 +407,6 @@ class CozyAudioEngine {
     reverbWarm.connect(reverbReturn);
     reverbReturn.connect(master);
     this.reverbNode = reverb;
-    this.reverbReturn = reverbReturn;
 
     // Warm Tape Bus for Music (Soft Saturator -> Gentle Lowpass -> Music Gain -> Master & Reverb)
     const music = ctx.createGain();

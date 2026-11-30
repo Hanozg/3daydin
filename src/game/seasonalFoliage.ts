@@ -420,52 +420,71 @@ export function createSeasonalFoliageSystem(
 
   const dummy = new THREE.Object3D();
   const broadleafBaseY: number[] = [];
+  const pineBaseY: number[] = [];
+  const palmBaseY: number[] = [];
   const treeSlotMap = new Map<string, EditableTreeSlot>();
   const blSlots: EditableTreeSlot[] = [];
   const pineSlots: EditableTreeSlot[] = [];
   const palmSlots: EditableTreeSlot[] = [];
 
-  broadleafSpots.forEach((spot, i) => {
-    const gy = getTerrainHeightAt(spot.x, spot.z);
-    broadleafBaseY.push(gy);
-    const slot: EditableTreeSlot = {
-      id: `tree:broadleaf:${i}`,
-      kind: 'broadleaf',
-      label: `Çınar / Zeytin Ağacı #${i + 1}`,
-      index: i,
-      x: spot.x,
-      z: spot.z,
-      rotY: spot.rotY,
-      scale: spot.scale,
-      heightScale: spot.heightScale,
-      variant: spot.variant,
-      defaultX: spot.x,
-      defaultZ: spot.z,
-      defaultRotY: spot.rotY,
-      defaultScale: spot.scale,
-      deleted: false,
-      isCustom: false,
-      liftY: 0,
-    };
-    blSlots.push(slot);
-    treeSlotMap.set(slot.id, slot);
-    dummy.position.set(spot.x, gy, spot.z);
-    dummy.rotation.set(0, spot.rotY, 0);
-    dummy.scale.set(spot.scale, spot.scale * spot.heightScale, spot.scale);
-    dummy.updateMatrix();
-    blTrunks.setMatrixAt(i, dummy.matrix);
-    blCrowns.setMatrixAt(i, dummy.matrix);
-    blStones.setMatrixAt(i, dummy.matrix);
-    blMounds.setMatrixAt(i, dummy.matrix);
-    blBirds.setMatrixAt(i, dummy.matrix);
-  });
+  const registerTreeKind = (
+    spots: typeof broadleafSpots,
+    kind: SandboxTreeKind,
+    labelPrefix: string,
+    slotsOut: EditableTreeSlot[],
+    baseYOut: number[],
+    meshes: THREE.InstancedMesh[],
+    uniformScale = false
+  ) => {
+    spots.forEach((spot, i) => {
+      const gy = getTerrainHeightAt(spot.x, spot.z);
+      baseYOut.push(gy);
+      const slot: EditableTreeSlot = {
+        id: `tree:${kind}:${i}`,
+        kind,
+        label: `${labelPrefix} #${i + 1}`,
+        index: i,
+        x: spot.x,
+        z: spot.z,
+        rotY: spot.rotY,
+        scale: spot.scale,
+        heightScale: spot.heightScale,
+        variant: spot.variant,
+        defaultX: spot.x,
+        defaultZ: spot.z,
+        defaultRotY: spot.rotY,
+        defaultScale: spot.scale,
+        deleted: false,
+        isCustom: false,
+        liftY: 0,
+      };
+      slotsOut.push(slot);
+      treeSlotMap.set(slot.id, slot);
+      dummy.position.set(spot.x, gy, spot.z);
+      dummy.rotation.set(0, spot.rotY, 0);
+      if (uniformScale) {
+        dummy.scale.setScalar(spot.scale);
+      } else {
+        dummy.scale.set(spot.scale, spot.scale * spot.heightScale, spot.scale);
+      }
+      dummy.updateMatrix();
+      for (const inst of meshes) inst.setMatrixAt(i, dummy.matrix);
+    });
+    for (const inst of meshes) {
+      inst.frustumCulled = false;
+      inst.boundingSphere = MAP_RAYCAST_SPHERE;
+      inst.instanceMatrix.needsUpdate = true;
+      group.add(inst);
+    }
+  };
 
-  [blTrunks, blCrowns, blStones, blMounds, blBirds].forEach((inst) => {
-    inst.frustumCulled = false;
-    inst.boundingSphere = MAP_RAYCAST_SPHERE;
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
-  });
+  registerTreeKind(broadleafSpots, 'broadleaf', 'Çınar / Zeytin Ağacı', blSlots, broadleafBaseY, [
+    blTrunks,
+    blCrowns,
+    blStones,
+    blMounds,
+    blBirds,
+  ]);
 
   // --- 2. Low-Poly 3D Faceted Tiered Pines (Screenshot_20261113_192554 style) ---
   const pineTrunkGeo = createLowPolyPineTrunkGeometry();
@@ -494,44 +513,7 @@ export function createSeasonalFoliageSystem(
   pineCrowns.castShadow = true;
   pineCrowns.receiveShadow = true;
 
-  const pineBaseY: number[] = [];
-  pineSpots.forEach((spot, i) => {
-    const gy = getTerrainHeightAt(spot.x, spot.z);
-    pineBaseY.push(gy);
-    const slot: EditableTreeSlot = {
-      id: `tree:pine:${i}`,
-      kind: 'pine',
-      label: `Fıstık Çamı #${i + 1}`,
-      index: i,
-      x: spot.x,
-      z: spot.z,
-      rotY: spot.rotY,
-      scale: spot.scale,
-      heightScale: spot.heightScale,
-      variant: spot.variant,
-      defaultX: spot.x,
-      defaultZ: spot.z,
-      defaultRotY: spot.rotY,
-      defaultScale: spot.scale,
-      deleted: false,
-      isCustom: false,
-      liftY: 0,
-    };
-    pineSlots.push(slot);
-    treeSlotMap.set(slot.id, slot);
-    dummy.position.set(spot.x, gy, spot.z);
-    dummy.rotation.set(0, spot.rotY, 0);
-    dummy.scale.set(spot.scale, spot.scale * spot.heightScale, spot.scale);
-    dummy.updateMatrix();
-    pineTrunks.setMatrixAt(i, dummy.matrix);
-    pineCrowns.setMatrixAt(i, dummy.matrix);
-  });
-  [pineTrunks, pineCrowns].forEach((inst) => {
-    inst.frustumCulled = false;
-    inst.boundingSphere = MAP_RAYCAST_SPHERE;
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
-  });
+  registerTreeKind(pineSpots, 'pine', 'Fıstık Çamı', pineSlots, pineBaseY, [pineTrunks, pineCrowns]);
 
   // --- 3. Boulevard Palms ---
   const palmParts: THREE.BufferGeometry[] = [];
@@ -570,44 +552,7 @@ export function createSeasonalFoliageSystem(
   palmTrunks.castShadow = false;
   palmCrowns.castShadow = true;
 
-  const palmBaseY: number[] = [];
-  palmSpots.forEach((spot, i) => {
-    const gy = getTerrainHeightAt(spot.x, spot.z);
-    palmBaseY.push(gy);
-    const slot: EditableTreeSlot = {
-      id: `tree:palm:${i}`,
-      kind: 'palm',
-      label: `Bulvar Palmiyesi #${i + 1}`,
-      index: i,
-      x: spot.x,
-      z: spot.z,
-      rotY: spot.rotY,
-      scale: spot.scale,
-      heightScale: spot.heightScale,
-      variant: spot.variant,
-      defaultX: spot.x,
-      defaultZ: spot.z,
-      defaultRotY: spot.rotY,
-      defaultScale: spot.scale,
-      deleted: false,
-      isCustom: false,
-      liftY: 0,
-    };
-    palmSlots.push(slot);
-    treeSlotMap.set(slot.id, slot);
-    dummy.position.set(spot.x, gy, spot.z);
-    dummy.rotation.set(0, spot.rotY, 0);
-    dummy.scale.setScalar(spot.scale);
-    dummy.updateMatrix();
-    palmTrunks.setMatrixAt(i, dummy.matrix);
-    palmCrowns.setMatrixAt(i, dummy.matrix);
-  });
-  [palmTrunks, palmCrowns].forEach((inst) => {
-    inst.frustumCulled = false;
-    inst.boundingSphere = MAP_RAYCAST_SPHERE;
-    inst.instanceMatrix.needsUpdate = true;
-    group.add(inst);
-  });
+  registerTreeKind(palmSpots, 'palm', 'Bulvar Palmiyesi', palmSlots, palmBaseY, [palmTrunks, palmCrowns], true);
 
   // --- 4. Seasonal Flowering Shrubs ---
   const shrubGeo = new THREE.IcosahedronGeometry(0.55, 1);

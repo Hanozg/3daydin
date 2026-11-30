@@ -1592,31 +1592,17 @@ export function createSandboxManager(
       syncAllGizmos();
     },
     rotateSelected(deltaRad) {
-      if (!selectedId) return;
-      const rec = records.get(selectedId);
+      const rec = selectedId ? records.get(selectedId) : null;
       if (!rec) return;
-      pushUndo({
-        type: 'transform',
-        id: rec.id,
-        prevX: rec.x,
-        prevZ: rec.z,
-        prevRotY: rec.rotY,
-      });
+      pushUndo({ type: 'transform', id: rec.id, prevX: rec.x, prevZ: rec.z, prevRotY: rec.rotY });
       applyTransform(rec, rec.x, rec.z, rec.rotY + deltaRad, isDragging ? 0.48 : 0);
       saveToStorage();
       syncAllGizmos();
     },
     nudgeSelected(dx, dz) {
-      if (!selectedId) return;
-      const rec = records.get(selectedId);
+      const rec = selectedId ? records.get(selectedId) : null;
       if (!rec) return;
-      pushUndo({
-        type: 'transform',
-        id: rec.id,
-        prevX: rec.x,
-        prevZ: rec.z,
-        prevRotY: rec.rotY,
-      });
+      pushUndo({ type: 'transform', id: rec.id, prevX: rec.x, prevZ: rec.z, prevRotY: rec.rotY });
       applyTransform(rec, rec.x + dx, rec.z + dz, rec.rotY, 0);
       saveToStorage();
       syncAllGizmos();
@@ -1750,58 +1736,27 @@ export function createSandboxManager(
       syncAllGizmos();
     },
     rotateSelectedTree(deltaRad) {
-      if (!foliageRef || !selectedTreeId) return;
-      const t = foliageRef.getTree(selectedTreeId);
-      if (!t || t.deleted) return;
-      pushUndo({
-        type: 'tree_transform',
-        id: t.id,
-        prevX: t.x,
-        prevZ: t.z,
-        prevRotY: t.rotY,
-        prevScale: t.scale,
-      });
-      foliageRef.setTreeTransform(
-        t.id,
-        t.x,
-        t.z,
-        normalizeAngle(t.rotY + deltaRad),
-        t.scale,
-        isDragging ? 0.42 : 0
-      );
+      const t = foliageRef && selectedTreeId ? foliageRef.getTree(selectedTreeId) : null;
+      if (!foliageRef || !t || t.deleted) return;
+      pushUndo({ type: 'tree_transform', id: t.id, prevX: t.x, prevZ: t.z, prevRotY: t.rotY, prevScale: t.scale });
+      foliageRef.setTreeTransform(t.id, t.x, t.z, normalizeAngle(t.rotY + deltaRad), t.scale, isDragging ? 0.42 : 0);
       saveToStorage();
       syncAllGizmos();
     },
     scaleSelectedTree(deltaScale) {
-      if (!foliageRef || !selectedTreeId) return;
-      const t = foliageRef.getTree(selectedTreeId);
-      if (!t || t.deleted) return;
+      const t = foliageRef && selectedTreeId ? foliageRef.getTree(selectedTreeId) : null;
+      if (!foliageRef || !t || t.deleted) return;
       const nextScale = THREE.MathUtils.clamp(t.scale + deltaScale, 0.55, 2.2);
       if (Math.abs(nextScale - t.scale) < 0.005) return;
-      pushUndo({
-        type: 'tree_transform',
-        id: t.id,
-        prevX: t.x,
-        prevZ: t.z,
-        prevRotY: t.rotY,
-        prevScale: t.scale,
-      });
+      pushUndo({ type: 'tree_transform', id: t.id, prevX: t.x, prevZ: t.z, prevRotY: t.rotY, prevScale: t.scale });
       foliageRef.setTreeTransform(t.id, t.x, t.z, t.rotY, nextScale, 0);
       saveToStorage();
       syncAllGizmos();
     },
     nudgeSelectedTree(dx, dz) {
-      if (!foliageRef || !selectedTreeId) return;
-      const t = foliageRef.getTree(selectedTreeId);
-      if (!t || t.deleted) return;
-      pushUndo({
-        type: 'tree_transform',
-        id: t.id,
-        prevX: t.x,
-        prevZ: t.z,
-        prevRotY: t.rotY,
-        prevScale: t.scale,
-      });
+      const t = foliageRef && selectedTreeId ? foliageRef.getTree(selectedTreeId) : null;
+      if (!foliageRef || !t || t.deleted) return;
+      pushUndo({ type: 'tree_transform', id: t.id, prevX: t.x, prevZ: t.z, prevRotY: t.rotY, prevScale: t.scale });
       foliageRef.setTreeTransform(t.id, t.x + dx, t.z + dz, t.rotY, t.scale, 0);
       saveToStorage();
       syncAllGizmos();

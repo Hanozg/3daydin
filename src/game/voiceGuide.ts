@@ -58,9 +58,7 @@ export function isWebSpeechSupported(): boolean {
 }
 
 export function buildLandmarkNarration(landmark: LandmarkDef): string {
-  const curated = LANDMARK_HISTORICAL_FACTS[landmark.id];
-  if (curated) return curated;
-  return `${landmark.name}. ${landmark.era}. ${landmark.summary}`;
+  return LANDMARK_HISTORICAL_FACTS[landmark.id] ?? `${landmark.name}. ${landmark.era}. ${landmark.summary}`;
 }
 
 function pickBestTurkishVoice(): SpeechSynthesisVoice | null {
@@ -71,12 +69,10 @@ function pickBestTurkishVoice(): SpeechSynthesisVoice | null {
   const trVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('tr'));
   if (trVoices.length === 0) return null;
 
-  // Prefer natural/neural/Google voices over robotic default voices when falling back
   const natural = trVoices.find((v) =>
     /natural|neural|google|wavenet|online|emel|ahmet/i.test(v.name)
   );
-  if (natural) return natural;
-  return trVoices.find((v) => v.lang.toLowerCase() === 'tr-tr') ?? trVoices[0];
+  return natural ?? trVoices.find((v) => v.lang.toLowerCase() === 'tr-tr') ?? trVoices[0];
 }
 
 function base64ToBlobUrl(base64: string, mimeType: string): string {
@@ -85,8 +81,7 @@ function base64ToBlobUrl(base64: string, mimeType: string): string {
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
-  return URL.createObjectURL(blob);
+  return URL.createObjectURL(new Blob([bytes], { type: mimeType || 'audio/wav' }));
 }
 
 export function stopVoiceGuide(): void {
@@ -124,195 +119,15 @@ export interface NarrateLandmarkCallbacks {
   onError?: (reason: 'unsupported' | 'failed') => void;
 }
 
-function speakWithWebSpeechFallback(
-  landmark: LandmarkDef,
-  token: number,
-  callbacks?: NarrateLandmarkCallbacks
-): boolean {
-  if (!isWebSpeechSupported()) {
-    if (token === activeToken) {
-      callbacks?.onError?.('unsupported');
-    }
-    return false;
-  }
-
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(buildLandmarkNarration(landmark));
-    utterance.lang = 'tr-TR';
-    utterance.rate = 0.96;
-    utterance.pitch = 1.02;
-    utterance.volume = 1.0;
-
-    const voice = pickBestTurkishVoice();
-    if (voice) {
-      utterance.voice = voice;
-    }
-
-    let settled = false;
-    const settleEnd = () => {
-      if (settled || token !== activeToken) return;
-      settled = true;
-      callbacks?.onEnd?.();
-    };
-
-    utterance.onstart = () => {
-      if (token !== activeToken) return;
-      callbacks?.onStart?.();
-    };
-    utterance.onend = settleEnd;
-    utterance.onerror = (event) => {
-      if (settled || token !== activeToken) return;
-      settled = true;
-      const errType = (event as SpeechSynthesisErrorEvent | undefined)?.error;
-      if (errType === 'canceled' || errType === 'interrupted') {
-        callbacks?.onEnd?.();
-      } else {
-        callbacks?.onError?.('failed');
-      }
-    };
-
-    callbacks?.onStart?.();
-    window.speechSynthesis.speak(utterance);
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-    }
-    return true;
-  } catch {
-    if (token === activeToken) {
-      callbacks?.onError?.('failed');
-    }
-    return false;
-  }
-}
-
-export async function narrateLandmark(
-  landmark: LandmarkDef,
-  callbacks?: NarrateLandmarkCallbacks
-): Promise<boolean> {
-  if (!isVoiceGuideSupported()) {
-    callbacks?.onError?.('unsupported');
-    return false;
-  }
-
-  stopVoiceGuide();
-  const token = ++activeToken;
-  const text = buildLandmarkNarration(landmark);
-  const cacheKey = `${landmark.id}::${text}`;
-
-  const playUrl = async (objectUrl: string) => {
-    if (token !== activeToken) return false;
-    const audio = new Audio(objectUrl);
-    audio.volume = 0.96;
-    activeAudio = audio;
-
-    audio.onended = () => {
-      if (token !== activeToken) return;
-      activeAudio = null;
-      callbacks?.onEnd?.();
-    };
-    audio.onerror = () => {
-      if (token !== activeToken) return;
-      activeAudio = null;
-      callbacks?.onError?.('failed');
-    };
-
-    try {
-      await audio.play();
-      if (token !== activeToken) {
-        audio.pause();
-        return false;
-      }
-      callbacks?.onStart?.();
-      return true;
-    } catch {
-      if (token === activeToken) {
-        activeAudio = null;
-        callbacks?.onError?.('failed');
-      }
-      return false;
-    }
-  };
-
-  const cachedUrl = audioBlobUrlCache.get(cacheKey);
-  if (cachedUrl) {
-    return playUrl(cachedUrl);
-  }
-
-  callbacks?.onLoading?.();
-
-  const controller = new AbortController();
-  activeAbortController = controller;
-
-  try {
-    const res = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ landmarkId: landmark.id, text }),
-      signal: controller.signal,
-    });
-
-    if (token !== activeToken) return false;
-
-    if (!res.ok) {
-      const errData = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        code?: string;
-      };
-      if (res.status === 503 && errData.code === 'MISSING_KEY' && isWebSpeechSupported()) {
-        callbacks?.onFallbackNotice?.(
-          'Doğal ses için sunucu API anahtarı henüz ayarlı değil, cihaz sesi kullanılıyor.'
-        );
-        return speakWithWebSpeechFallback(landmark, token, callbacks);
-      }
-      if (isWebSpeechSupported() && res.status >= 500) {
-        callbacks?.onFallbackNotice?.('Sesli Rehber geçici olarak cihaz sesiyle çalınıyor.');
-        return speakWithWebSpeechFallback(landmark, token, callbacks);
-      }
-      callbacks?.onError?.('failed');
-      return false;
-    }
-
-    const data = (await res.json()) as { audioBase64?: string; mimeType?: string };
-    if (token !== activeToken) return false;
-
-    if (!data.audioBase64) {
-      if (isWebSpeechSupported()) {
-        return speakWithWebSpeechFallback(landmark, token, callbacks);
-      }
-      callbacks?.onError?.('failed');
-      return false;
-    }
-
-    const objectUrl = base64ToBlobUrl(data.audioBase64, data.mimeType || 'audio/wav');
-    audioBlobUrlCache.set(cacheKey, objectUrl);
-    return playUrl(objectUrl);
-  } catch (err: unknown) {
-    if ((err as { name?: string })?.name === 'AbortError' || token !== activeToken) {
-      return false;
-    }
-      if (isWebSpeechSupported()) {
-        callbacks?.onFallbackNotice?.('Bağlantı nedeniyle cihaz sesiyle devam ediliyor.');
-        return speakWithWebSpeechFallback(landmark, token, callbacks);
-      }
-      callbacks?.onError?.('failed');
-      return false;
-    } finally {
-      if (activeAbortController === controller) {
-        activeAbortController = null;
-      }
-    }
-  }
-
 function speakTextWithWebSpeechFallback(
   text: string,
   token: number,
+  rate: number,
+  pitch: number,
   callbacks?: NarrateLandmarkCallbacks
 ): boolean {
   if (!isWebSpeechSupported()) {
-    if (token === activeToken) {
-      callbacks?.onError?.('unsupported');
-    }
+    if (token === activeToken) callbacks?.onError?.('unsupported');
     return false;
   }
 
@@ -320,14 +135,12 @@ function speakTextWithWebSpeechFallback(
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'tr-TR';
-    utterance.rate = 0.95;
-    utterance.pitch = 1.0;
+    utterance.rate = rate;
+    utterance.pitch = pitch;
     utterance.volume = 1.0;
 
     const voice = pickBestTurkishVoice();
-    if (voice) {
-      utterance.voice = voice;
-    }
+    if (voice) utterance.voice = voice;
 
     let settled = false;
     const settleEnd = () => {
@@ -337,8 +150,7 @@ function speakTextWithWebSpeechFallback(
     };
 
     utterance.onstart = () => {
-      if (token !== activeToken) return;
-      callbacks?.onStart?.();
+      if (token === activeToken) callbacks?.onStart?.();
     };
     utterance.onend = settleEnd;
     utterance.onerror = (event) => {
@@ -359,18 +171,60 @@ function speakTextWithWebSpeechFallback(
     }
     return true;
   } catch {
+    if (token === activeToken) callbacks?.onError?.('failed');
+    return false;
+  }
+}
+
+async function playAudioBlobUrl(
+  objectUrl: string,
+  token: number,
+  callbacks?: NarrateLandmarkCallbacks
+): Promise<boolean> {
+  if (token !== activeToken) return false;
+  const audio = new Audio(objectUrl);
+  audio.volume = 0.96;
+  activeAudio = audio;
+
+  audio.onended = () => {
+    if (token !== activeToken) return;
+    activeAudio = null;
+    callbacks?.onEnd?.();
+  };
+  audio.onerror = () => {
+    if (token !== activeToken) return;
+    activeAudio = null;
+    callbacks?.onError?.('failed');
+  };
+
+  try {
+    await audio.play();
+    if (token !== activeToken) {
+      audio.pause();
+      return false;
+    }
+    callbacks?.onStart?.();
+    return true;
+  } catch {
     if (token === activeToken) {
+      activeAudio = null;
       callbacks?.onError?.('failed');
     }
     return false;
   }
 }
 
-export async function narrateMuseumExhibit(
-  exhibitId: string,
-  text: string,
-  callbacks?: NarrateLandmarkCallbacks
-): Promise<boolean> {
+interface NarrateOptions {
+  requestId: string;
+  text: string;
+  speechRate: number;
+  speechPitch: number;
+  fallbackOnAnyHttpError: boolean;
+  callbacks?: NarrateLandmarkCallbacks;
+}
+
+async function narrateWithTtsOrFallback(opts: NarrateOptions): Promise<boolean> {
+  const { requestId, text, speechRate, speechPitch, fallbackOnAnyHttpError, callbacks } = opts;
   if (!isVoiceGuideSupported()) {
     callbacks?.onError?.('unsupported');
     return false;
@@ -378,45 +232,11 @@ export async function narrateMuseumExhibit(
 
   stopVoiceGuide();
   const token = ++activeToken;
-  const cacheKey = `museum_${exhibitId}::${text}`;
-
-  const playUrl = async (objectUrl: string) => {
-    if (token !== activeToken) return false;
-    const audio = new Audio(objectUrl);
-    audio.volume = 0.96;
-    activeAudio = audio;
-
-    audio.onended = () => {
-      if (token !== activeToken) return;
-      activeAudio = null;
-      callbacks?.onEnd?.();
-    };
-    audio.onerror = () => {
-      if (token !== activeToken) return;
-      activeAudio = null;
-      callbacks?.onError?.('failed');
-    };
-
-    try {
-      await audio.play();
-      if (token !== activeToken) {
-        audio.pause();
-        return false;
-      }
-      callbacks?.onStart?.();
-      return true;
-    } catch {
-      if (token === activeToken) {
-        activeAudio = null;
-        callbacks?.onError?.('failed');
-      }
-      return false;
-    }
-  };
+  const cacheKey = `${requestId}::${text}`;
 
   const cachedUrl = audioBlobUrlCache.get(cacheKey);
   if (cachedUrl) {
-    return playUrl(cachedUrl);
+    return playAudioBlobUrl(cachedUrl, token, callbacks);
   }
 
   callbacks?.onLoading?.();
@@ -428,16 +248,30 @@ export async function narrateMuseumExhibit(
     const res = await fetch('/api/tts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ landmarkId: `museum_${exhibitId}`, text }),
+      body: JSON.stringify({ landmarkId: requestId, text }),
       signal: controller.signal,
     });
 
     if (token !== activeToken) return false;
 
     if (!res.ok) {
-      if (isWebSpeechSupported()) {
-        callbacks?.onFallbackNotice?.('Sesli Rehber cihaz sesiyle çalınıyor.');
-        return speakTextWithWebSpeechFallback(text, token, callbacks);
+      if (fallbackOnAnyHttpError) {
+        if (isWebSpeechSupported()) {
+          callbacks?.onFallbackNotice?.('Sesli Rehber cihaz sesiyle çalınıyor.');
+          return speakTextWithWebSpeechFallback(text, token, speechRate, speechPitch, callbacks);
+        }
+      } else {
+        const errData = (await res.json().catch(() => ({}))) as { code?: string };
+        if (res.status === 503 && errData.code === 'MISSING_KEY' && isWebSpeechSupported()) {
+          callbacks?.onFallbackNotice?.(
+            'Doğal ses için sunucu API anahtarı henüz ayarlı değil, cihaz sesi kullanılıyor.'
+          );
+          return speakTextWithWebSpeechFallback(text, token, speechRate, speechPitch, callbacks);
+        }
+        if (isWebSpeechSupported() && res.status >= 500) {
+          callbacks?.onFallbackNotice?.('Sesli Rehber geçici olarak cihaz sesiyle çalınıyor.');
+          return speakTextWithWebSpeechFallback(text, token, speechRate, speechPitch, callbacks);
+        }
       }
       callbacks?.onError?.('failed');
       return false;
@@ -448,7 +282,7 @@ export async function narrateMuseumExhibit(
 
     if (!data.audioBase64) {
       if (isWebSpeechSupported()) {
-        return speakTextWithWebSpeechFallback(text, token, callbacks);
+        return speakTextWithWebSpeechFallback(text, token, speechRate, speechPitch, callbacks);
       }
       callbacks?.onError?.('failed');
       return false;
@@ -456,14 +290,14 @@ export async function narrateMuseumExhibit(
 
     const objectUrl = base64ToBlobUrl(data.audioBase64, data.mimeType || 'audio/wav');
     audioBlobUrlCache.set(cacheKey, objectUrl);
-    return playUrl(objectUrl);
+    return playAudioBlobUrl(objectUrl, token, callbacks);
   } catch (err: unknown) {
     if ((err as { name?: string })?.name === 'AbortError' || token !== activeToken) {
       return false;
     }
     if (isWebSpeechSupported()) {
       callbacks?.onFallbackNotice?.('Bağlantı nedeniyle cihaz sesiyle devam ediliyor.');
-      return speakTextWithWebSpeechFallback(text, token, callbacks);
+      return speakTextWithWebSpeechFallback(text, token, speechRate, speechPitch, callbacks);
     }
     callbacks?.onError?.('failed');
     return false;
@@ -472,4 +306,33 @@ export async function narrateMuseumExhibit(
       activeAbortController = null;
     }
   }
+}
+
+export function narrateLandmark(
+  landmark: LandmarkDef,
+  callbacks?: NarrateLandmarkCallbacks
+): Promise<boolean> {
+  return narrateWithTtsOrFallback({
+    requestId: landmark.id,
+    text: buildLandmarkNarration(landmark),
+    speechRate: 0.96,
+    speechPitch: 1.02,
+    fallbackOnAnyHttpError: false,
+    callbacks,
+  });
+}
+
+export function narrateMuseumExhibit(
+  exhibitId: string,
+  text: string,
+  callbacks?: NarrateLandmarkCallbacks
+): Promise<boolean> {
+  return narrateWithTtsOrFallback({
+    requestId: `museum_${exhibitId}`,
+    text,
+    speechRate: 0.95,
+    speechPitch: 1.0,
+    fallbackOnAnyHttpError: true,
+    callbacks,
+  });
 }

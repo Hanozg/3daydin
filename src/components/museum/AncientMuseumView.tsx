@@ -42,6 +42,7 @@ import {
   MuseumExhibitDef,
   MuseumSurfaceType,
 } from '../../types/game';
+import { detectSoftwareWebGL } from '../canvas/canvasHelpers';
 import { MuseumExhibitCard } from './MuseumExhibitCard';
 
 interface AncientMuseumViewProps {
@@ -63,21 +64,6 @@ const SURFACE_LABELS: Record<MuseumSurfaceType, string> = {
   dirt: 'Toprak Patika',
   crypt_stone: 'Mahzen Taşı · Yankılı',
 };
-
-function detectSoftwareWebGL(): boolean {
-  try {
-    const testCanvas = document.createElement('canvas');
-    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-    if (!gl) return true;
-    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-    const rendererStr = dbg
-      ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '')
-      : String(gl.getParameter(gl.RENDERER) || '');
-    return /SwiftShader|Software|llvmpipe|Mesa OffScreen|ANGLE.*SwiftShader/i.test(rendererStr);
-  } catch {
-    return false;
-  }
-}
 
 function createGoldenHourSkyDome(skyTheme: AncientCitySkyTheme): {
   mesh: THREE.Mesh;

@@ -289,35 +289,6 @@ export function findBestSellHubForGood(
   return best;
 }
 
-export function findBestBuyHubForGood(
-  itemId: TradeGoodId,
-  season: SeasonType,
-  epoch: number,
-  supplyPressureByKey?: Record<string, number>
-): MarketQuote {
-  let best = computeMarketQuote(
-    TRADE_HUBS[0].id,
-    itemId,
-    season,
-    epoch,
-    supplyPressureByKey?.[`${TRADE_HUBS[0].id}:${itemId}`] ?? 0
-  );
-  for (let i = 1; i < TRADE_HUBS.length; i++) {
-    const hub = TRADE_HUBS[i];
-    const q = computeMarketQuote(
-      hub.id,
-      itemId,
-      season,
-      epoch,
-      supplyPressureByKey?.[`${hub.id}:${itemId}`] ?? 0
-    );
-    if (q.buyPrice < best.buyPrice) {
-      best = q;
-    }
-  }
-  return best;
-}
-
 /**
  * Generates 3 deterministic regional delivery contracts for the active epoch window.
  * Because contracts depend purely on `epoch`, online players receive synchronized guild boards.

@@ -1,13 +1,7 @@
 import * as THREE from 'three';
-import { RAIL_TRACK_Z, sampleNearestRoad } from '../../data/aydinRoads';
 import { ColliderBox } from '../../types/game';
 import { PerchSystem } from '../perchSystem';
-import {
-  getBaseTerrainHeight,
-  getTabakhaneCenterX,
-  getTabakhaneHalfWidth,
-  getTerrainHeightAt,
-} from '../terrain';
+import { getBaseTerrainHeight, getTerrainHeightAt } from '../terrain';
 
 export function overlapsAny(
   x: number,
@@ -25,20 +19,6 @@ export function overlapsAny(
     if (minX < b.maxX && maxX > b.minX && minZ < b.maxZ && maxZ > b.minZ) {
       return true;
     }
-  }
-  return false;
-}
-
-export function nearRoad(x: number, z: number, w: number, d: number): boolean {
-  const sample = sampleNearestRoad(x, z, 12);
-  if (sample.road && sample.dist < sample.road.width * 0.5 + Math.max(w, d) * 0.5 + 2.0) {
-    return true;
-  }
-  if (Math.abs(x - getTabakhaneCenterX(z)) < w / 2 + getTabakhaneHalfWidth() + 2.2) {
-    return true;
-  }
-  if (Math.abs(z - RAIL_TRACK_Z) < d / 2 + 2.5) {
-    return true;
   }
   return false;
 }

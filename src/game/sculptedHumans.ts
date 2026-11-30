@@ -1666,11 +1666,3 @@ export function createArticulatedPedestrianGeos(): ArticulatedPedestrianGeos {
 
   return { torsoGeo, legGeo, armGeo, handGeo, headGeos };
 }
-
-export function createSculptedPedestrianGeos(): {
-  bodyGeo: THREE.BufferGeometry;
-  headGeo: THREE.BufferGeometry;
-} {
-  const art = createArticulatedPedestrianGeos();
-  return { bodyGeo: art.torsoGeo, headGeo: art.headGeos[0] };
-}

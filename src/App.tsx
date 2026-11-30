@@ -545,8 +545,7 @@ export default function App() {
     voiceGuideLoading,
   ]);
 
-  const handleEnterHome = useCallback(() => {
-    audioEngine.init();
+  const resetMotionAndModals = useCallback(() => {
     audioEngine.updateEngineSound(0, vehicleConfig.type, false);
     canvasRef.current?.setTouchInput({
       forward: false,
@@ -560,10 +559,15 @@ export default function App() {
     setRealMapOpen(false);
     setProfileOpen(false);
     setAboutOpen(false);
+  }, [vehicleConfig.type]);
+
+  const handleEnterHome = useCallback(() => {
+    audioEngine.init();
+    resetMotionAndModals();
     setSandboxMode(false);
     setInAncientMuseum(false);
     setInHome(true);
-  }, [vehicleConfig.type]);
+  }, [resetMotionAndModals]);
 
   const handleExitHome = useCallback(() => {
     setAgendaOpen(false);
@@ -572,39 +576,19 @@ export default function App() {
 
   const handleEnterSandbox = useCallback(() => {
     audioEngine.init();
-    audioEngine.updateEngineSound(0, vehicleConfig.type, false);
-    canvasRef.current?.setTouchInput({
-      forward: false,
-      backward: false,
-      left: false,
-      right: false,
-      flap: false,
-      dive: false,
-    });
-    setJournalOpen(false);
-    setRealMapOpen(false);
-    setProfileOpen(false);
-    setAboutOpen(false);
+    resetMotionAndModals();
     setActiveNpc(null);
     setInHome(false);
     setInAncientMuseum(false);
     setSandboxMode(true);
     setPhase('playing');
-  }, [vehicleConfig.type]);
+  }, [resetMotionAndModals]);
 
   const handleEnterAncientMuseum = useCallback(
     (cityId?: AncientCityId) => {
       stopVoiceGuide();
-      audioEngine.updateEngineSound(0, vehicleConfig.type, false);
       audioEngine.setMusicEnabled(false);
-      canvasRef.current?.setTouchInput({
-        forward: false,
-        backward: false,
-        left: false,
-        right: false,
-        flap: false,
-        dive: false,
-      });
+      resetMotionAndModals();
       if (cityId) {
         setActiveAncientCityId(cityId);
       } else {
@@ -613,10 +597,6 @@ export default function App() {
           setActiveAncientCityId(nearbyCity.id);
         }
       }
-      setJournalOpen(false);
-      setRealMapOpen(false);
-      setProfileOpen(false);
-      setAboutOpen(false);
       setActiveNpc(null);
       setSandboxMode(false);
       setInHome(false);
@@ -726,56 +706,31 @@ export default function App() {
         } else if (phase === 'paused') {
           setPhase('playing');
         }
-      } else if (
-        e.code === 'KeyT' &&
-        !e.repeat &&
+        return;
+      }
+
+      const inCityPlay =
         phase === 'playing' &&
-        !sandboxMode &&
         !inHome &&
         !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !agendaOpen &&
         !profileOpen &&
         !aboutOpen &&
         !activeNpc &&
-        !typing
-      ) {
+        !typing;
+      if (!inCityPlay) return;
+
+      const noSideModals = !journalOpen && !realMapOpen && !agendaOpen;
+      const freeRoam = !sandboxMode && noSideModals;
+
+      if (e.code === 'KeyT' && !e.repeat && freeRoam) {
         if (tradeMarketOpen) {
           setTradeMarketOpen(false);
         } else {
           handleOpenTradeMarket();
         }
-      } else if (
-        e.code === 'KeyB' &&
-        !e.repeat &&
-        phase === 'playing' &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !tradeMarketOpen &&
-        !agendaOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyB' && !e.repeat && noSideModals && !tradeMarketOpen) {
         setSandboxMode((prev) => !prev);
-      } else if (
-        e.code === 'KeyE' &&
-        !e.repeat &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyE' && !e.repeat && !sandboxMode && !journalOpen && !realMapOpen) {
         const matchedAncientCity = getAncientCityByLandmarkId(hud.nearbyLandmark?.id);
         if (
           matchedAncientCity &&
@@ -788,82 +743,20 @@ export default function App() {
         ) {
           handleEnterAncientMuseum(matchedAncientCity.id);
         }
-      } else if (
-        e.code === 'KeyJ' &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !realMapOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyJ' && !sandboxMode && !realMapOpen) {
         setJournalInitialTab('landmarks');
         setJournalOpen((o) => !o);
-      } else if (
-        e.code === 'KeyM' &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !agendaOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyM' && !sandboxMode && !journalOpen && !agendaOpen) {
         setRealMapOpen((o) => !o);
-      } else if (
-        e.code === 'KeyV' &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !agendaOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyV' && freeRoam) {
         setExplorationMode((m) =>
           m === 'vehicle' ? 'walk' : m === 'walk' ? 'sparrow' : 'vehicle'
         );
-      } else if (
-        e.code === 'KeyC' &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !agendaOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyC' && freeRoam) {
         setCameraPreset((p) =>
           p === 'isometric' ? 'perspective' : p === 'perspective' ? 'first_person' : 'isometric'
         );
-      } else if (
-        e.code === 'KeyG' &&
-        phase === 'playing' &&
-        !sandboxMode &&
-        !inHome &&
-        !inAncientMuseum &&
-        !journalOpen &&
-        !realMapOpen &&
-        !agendaOpen &&
-        !profileOpen &&
-        !aboutOpen &&
-        !activeNpc &&
-        !typing
-      ) {
+      } else if (e.code === 'KeyG' && freeRoam) {
         setSmartPathfinding((v) => !v);
       }
     };

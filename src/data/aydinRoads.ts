@@ -595,10 +595,6 @@ export function setLiveRoadSegments(nextDefs: RoadSegmentDef[]): void {
   }
 }
 
-export function resetLiveRoadSegments(): void {
-  setLiveRoadSegments(RAW_ROADS);
-}
-
 export interface RoadSampleResult {
   dist: number;
   road: InternalRoadSegment | null;

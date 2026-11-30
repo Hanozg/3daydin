@@ -2778,65 +2778,41 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
 
           if (!resolvedPathTarget) {
             const disc = discoveredIdsRef.current;
-            let bestLm: LandmarkDef | null = null;
-            let bestX = 0;
-            let bestZ = 0;
-            let bestDistSq = Infinity;
-            for (let i = 0; i < LANDMARKS.length; i++) {
-              const lm = LANDMARKS[i];
-              if (disc.includes(lm.id)) continue;
-              const [tx, tz] = getLmTargetXZ(lm);
-              const dSq = (tx - sim.x) * (tx - sim.x) + (tz - sim.z) * (tz - sim.z);
-              if (dSq < bestDistSq) {
-                bestDistSq = dSq;
-                bestLm = lm;
-                bestX = tx;
-                bestZ = tz;
+            const pickNearestLandmark = (
+              skipDiscovered: boolean,
+              minDistSq = 0
+            ): typeof resolvedPathTarget => {
+              let bestLm: LandmarkDef | null = null;
+              let bestX = 0;
+              let bestZ = 0;
+              let bestDistSq = Infinity;
+              for (let i = 0; i < LANDMARKS.length; i++) {
+                const lm = LANDMARKS[i];
+                if (skipDiscovered && disc.includes(lm.id)) continue;
+                const [tx, tz] = getLmTargetXZ(lm);
+                const dSq = (tx - sim.x) * (tx - sim.x) + (tz - sim.z) * (tz - sim.z);
+                if (dSq > minDistSq && dSq < bestDistSq) {
+                  bestDistSq = dSq;
+                  bestLm = lm;
+                  bestX = tx;
+                  bestZ = tz;
+                }
               }
-            }
-            if (bestLm) {
-              resolvedPathTarget = {
-                id: `lm:${bestLm.id}`,
-                label: bestLm.name,
-                kind: 'landmark',
-                x: bestX,
-                z: bestZ,
-              };
-            } else {
+              return bestLm
+                ? { id: `lm:${bestLm.id}`, label: bestLm.name, kind: 'landmark', x: bestX, z: bestZ }
+                : null;
+            };
+
+            resolvedPathTarget = pickNearestLandmark(true);
+            if (!resolvedPathTarget) {
               // All landmarks discovered: guide gently to nearest landmark (>30m) or Player Home
               const hx = city.homeRingMesh.position.x;
               const hz = city.homeRingMesh.position.z;
               const dHomeSq = (hx - sim.x) * (hx - sim.x) + (hz - sim.z) * (hz - sim.z);
-              if (dHomeSq > 26 * 26) {
-                resolvedPathTarget = {
-                  id: 'home',
-                  label: 'Sıcak Yuvam',
-                  kind: 'home',
-                  x: hx,
-                  z: hz,
-                };
-              } else {
-                for (let i = 0; i < LANDMARKS.length; i++) {
-                  const lm = LANDMARKS[i];
-                  const [tx, tz] = getLmTargetXZ(lm);
-                  const dSq = (tx - sim.x) * (tx - sim.x) + (tz - sim.z) * (tz - sim.z);
-                  if (dSq > 30 * 30 && dSq < bestDistSq) {
-                    bestDistSq = dSq;
-                    bestLm = lm;
-                    bestX = tx;
-                    bestZ = tz;
-                  }
-                }
-                if (bestLm) {
-                  resolvedPathTarget = {
-                    id: `lm:${bestLm.id}`,
-                    label: bestLm.name,
-                    kind: 'landmark',
-                    x: bestX,
-                    z: bestZ,
-                  };
-                }
-              }
+              resolvedPathTarget =
+                dHomeSq > 26 * 26
+                  ? { id: 'home', label: 'Sıcak Yuvam', kind: 'home', x: hx, z: hz }
+                  : pickNearestLandmark(false, 30 * 30);
             }
           }
         }

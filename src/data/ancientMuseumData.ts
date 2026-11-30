@@ -1213,10 +1213,6 @@ export const MUSEUM_EXHIBITS: MuseumExhibitDef[] = [
   },
 ];
 
-export const MUSEUM_EXHIBIT_MAP = new Map<string, MuseumExhibitDef>(
-  MUSEUM_EXHIBITS.map((ex) => [ex.id, ex])
-);
-
 export function getExhibitsForCity(cityId: AncientCityId): MuseumExhibitDef[] {
   return MUSEUM_EXHIBITS.filter((ex) => ex.cityId === cityId);
 }
