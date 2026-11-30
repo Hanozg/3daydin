@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
 import * as THREE from 'three';
-import { AYDIN_WORLD_BOUNDS, latLngToWorldXZ } from './aydinGeo';
+import { AYDIN_MAIN_BOULEVARDS, AYDIN_WORLD_BOUNDS, latLngToWorldXZ } from './aydinGeo';
 
 export interface StreetSignObstacleChecker {
   isCleanSidewalkSpot: (x: number, z: number, footprintRadiusM: number) => boolean;
@@ -34,7 +34,7 @@ interface StreetSegmentEntry {
   priority: number;
 }
 
-const MAX_STREET_SIGN_POSTS = 165;
+const MAX_STREET_SIGN_POSTS = 340;
 
 function getRoadClassPriority(cls: string): number {
   switch (cls) {
@@ -320,18 +320,66 @@ export function createAydinStreetSignSystem(
       const z = baseZ + nz * nudges[i];
       if (!inWorldBounds(x, z)) continue;
       if (cornerCells.has(cornerKey(x, z, dedupCellM))) return false;
-      if (!obstacleChecker.isCleanSidewalkSpot(x, z, 0.75)) continue;
+      if (!obstacleChecker.isCleanSidewalkSpot(x, z, 0.72)) continue;
 
       const root = buildSignPostGroup(x, z, blades);
       group.add(root);
       placedPosts.push({ root, x, z, normalX: nx, normalZ: nz, hidden: false });
       cornerCells.add(cornerKey(x, z, dedupCellM));
       for (let b = 0; b < blades.length; b++) {
-        streetCells.add(`${blades[b].label}:${cornerKey(x, z, 72)}`);
+        streetCells.add(`${blades[b].label}:${cornerKey(x, z, 46)}`);
       }
       return true;
     }
     return false;
+  };
+
+  let mainBoulevardsSeeded = false;
+
+  const seedMainBoulevardSegments = (outSegments: StreetSegmentEntry[]) => {
+    if (mainBoulevardsSeeded) return;
+    mainBoulevardsSeeded = true;
+    for (let b = 0; b < AYDIN_MAIN_BOULEVARDS.length; b++) {
+      const blv = AYDIN_MAIN_BOULEVARDS[b];
+      const label = formatTurkishStreetLabel(blv.name);
+      if (!label) continue;
+      const cls = blv.isFlagship ? 'primary' : 'secondary';
+      const priority = blv.isFlagship ? 4 : 3;
+      const pts = blv.latLngs;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const [ax, az] = latLngToWorldXZ(pts[k][0], pts[k][1]);
+        const [bx, bz] = latLngToWorldXZ(pts[k + 1][0], pts[k + 1][1]);
+        const dx = bx - ax;
+        const dz = bz - az;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 8) continue;
+        const seg: StreetSegmentEntry = {
+          name: label,
+          roadClass: cls,
+          ax,
+          az,
+          bx,
+          bz,
+          ux: dx / segLen,
+          uz: dz / segLen,
+          priority,
+        };
+        outSegments.push(seg);
+        const samples = Math.min(10, Math.max(2, Math.floor(segLen / 18)));
+        for (let m = 0; m <= samples; m++) {
+          const t = m / samples;
+          const bk = cornerKey(ax + dx * t, az + dz * t, JUNCTION_BUCKET);
+          let bucket = junctionBuckets.get(bk);
+          if (!bucket) {
+            bucket = [];
+            junctionBuckets.set(bk, bucket);
+          }
+          if (bucket.length < 10 && !bucket.some((e) => e.name === seg.name)) {
+            bucket.push(seg);
+          }
+        }
+      }
+    }
   };
 
   const ingestFromMap = (map: MapLibreMap) => {
@@ -339,6 +387,7 @@ export function createAydinStreetSignSystem(
     if (!map.getSource('openmaptiles')) return;
 
     const newSegments: StreetSegmentEntry[] = [];
+    seedMainBoulevardSegments(newSegments);
 
     try {
       const nameFeats = map.querySourceFeatures('openmaptiles', {
@@ -377,7 +426,7 @@ export function createAydinStreetSignSystem(
             const dx = bx - ax;
             const dz = bz - az;
             const segLen = Math.hypot(dx, dz);
-            if (segLen < 8) continue;
+            if (segLen < 5) continue;
 
             const seg: StreetSegmentEntry = {
               name: label,
@@ -397,8 +446,8 @@ export function createAydinStreetSignSystem(
               [ax, az],
               [bx, bz],
             ];
-            if (segLen > 24) {
-              const mids = Math.min(6, Math.floor(segLen / 18));
+            if (segLen > 18) {
+              const mids = Math.min(8, Math.floor(segLen / 14));
               for (let m = 1; m < mids; m++) {
                 const t = m / mids;
                 pts.push([ax + dx * t, az + dz * t]);
@@ -433,7 +482,7 @@ export function createAydinStreetSignSystem(
       const ix = Number(gxStr) * JUNCTION_BUCKET;
       const iz = Number(gzStr) * JUNCTION_BUCKET;
       if (!inWorldBounds(ix, iz)) continue;
-      if (cornerCells.has(cornerKey(ix, iz, 34))) continue;
+      if (cornerCells.has(cornerKey(ix, iz, 22))) continue;
 
       // Sort highest-priority streets first (e.g., Bulvar on top blade, Sokak on lower blade)
       const sorted = [...entries].sort((a, b) => b.priority - a.priority);
@@ -470,7 +519,7 @@ export function createAydinStreetSignSystem(
         const cz = iz + nAz * offA * qA + nBz * offB * qB * 0.72;
         const outNx = nAx * qA + nBx * qB;
         const outNz = nAz * qA + nBz * qB;
-        if (tryPlaceSignPost(cx, cz, outNx, outNz, blades, 34)) {
+        if (tryPlaceSignPost(cx, cz, outNx, outNz, blades, 22)) {
           break;
         }
       }
@@ -483,7 +532,7 @@ export function createAydinStreetSignSystem(
       const midX = (seg.ax + seg.bx) * 0.5;
       const midZ = (seg.az + seg.bz) * 0.5;
       if (!inWorldBounds(midX, midZ)) continue;
-      if (streetCells.has(`${seg.name}:${cornerKey(midX, midZ, 72)}`)) continue;
+      if (streetCells.has(`${seg.name}:${cornerKey(midX, midZ, 46)}`)) continue;
 
       const off = getSidewalkCornerOffset(seg.roadClass);
       const nx = -seg.uz;
@@ -492,8 +541,8 @@ export function createAydinStreetSignSystem(
       const blade = [{ label: seg.name, yawRad: yaw, isMajor: seg.priority >= 3 }];
 
       // Try right sidewalk first, then left sidewalk
-      if (!tryPlaceSignPost(midX + nx * off, midZ + nz * off, nx, nz, blade, 38)) {
-        tryPlaceSignPost(midX - nx * off, midZ - nz * off, -nx, -nz, blade, 38);
+      if (!tryPlaceSignPost(midX + nx * off, midZ + nz * off, nx, nz, blade, 26)) {
+        tryPlaceSignPost(midX - nx * off, midZ - nz * off, -nx, -nz, blade, 26);
       }
     }
   };

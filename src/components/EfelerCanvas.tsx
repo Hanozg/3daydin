@@ -2405,14 +2405,31 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             const colRadius = isWalking
               ? 0.6 * ACTOR_GEO_SCALE
               : (vType === 'car' ? 1.32 : 0.8) * VEHICLE_GEO_SCALE;
-            const [resolvedX, resolvedZ] = resolveCollision(
+            const [boxX, boxZ] = resolveCollision(
               sim.x + moveX,
               sim.z + moveZ,
               colRadius,
               city.colliders
             );
-            sim.x = resolvedX;
-            sim.z = resolvedZ;
+            const bldgCol = rt.dynamicBuildings.resolveActorCollision(
+              sim.x,
+              sim.z,
+              boxX,
+              boxZ,
+              colRadius
+            );
+            const [finalX, finalZ] = bldgCol.collided
+              ? resolveCollision(bldgCol.x, bldgCol.z, colRadius, city.colliders)
+              : [bldgCol.x, bldgCol.z];
+            if (bldgCol.collided && Math.abs(sim.speed) > 0.35) {
+              const attempted = Math.hypot(moveX, moveZ);
+              const actual = Math.hypot(finalX - sim.x, finalZ - sim.z);
+              const slideRatio =
+                attempted > 1e-4 ? THREE.MathUtils.clamp(actual / attempted, 0, 1) : 0;
+              sim.speed *= THREE.MathUtils.lerp(0.55, 0.96, slideRatio);
+            }
+            sim.x = finalX;
+            sim.z = finalZ;
 
             if (isWalking) {
               audioEngine.updateEngineSound(0, vType, false);
@@ -2525,12 +2542,18 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             sim.z - Math.sin(sim.heading) * 2.4 + Math.cos(sim.heading) * 0.3;
           const stepX = THREE.MathUtils.damp(sim.companionX, targetCX, 5.5, dt);
           const stepZ = THREE.MathUtils.damp(sim.companionZ, targetCZ, 5.5, dt);
-          const [resCX, resCZ] = resolveCollision(
-            stepX,
-            stepZ,
-            0.5 * ACTOR_GEO_SCALE,
-            city.colliders
+          const compRadius = 0.5 * ACTOR_GEO_SCALE;
+          const [boxCX, boxCZ] = resolveCollision(stepX, stepZ, compRadius, city.colliders);
+          const compBldgCol = rt.dynamicBuildings.resolveActorCollision(
+            sim.companionX,
+            sim.companionZ,
+            boxCX,
+            boxCZ,
+            compRadius
           );
+          const [resCX, resCZ] = compBldgCol.collided
+            ? resolveCollision(compBldgCol.x, compBldgCol.z, compRadius, city.colliders)
+            : [compBldgCol.x, compBldgCol.z];
           const compSpeed =
             Math.hypot(resCX - sim.companionX, resCZ - sim.companionZ) / Math.max(0.001, dt);
           sim.companionX = resCX;

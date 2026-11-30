@@ -19,6 +19,12 @@ export interface DynamicBuildingsUpdateParams {
   nightMix: number;
 }
 
+export interface BuildingCollisionResult {
+  x: number;
+  z: number;
+  collided: boolean;
+}
+
 export interface AydinDynamicBuildings {
   group: THREE.Group;
   ingestFromMap: (map: MapLibreMap) => void;
@@ -32,6 +38,13 @@ export interface AydinDynamicBuildings {
     eyeZ: number,
     wallPadM?: number
   ) => number;
+  resolveActorCollision: (
+    prevX: number,
+    prevZ: number,
+    nextX: number,
+    nextZ: number,
+    radius: number
+  ) => BuildingCollisionResult;
   dispose: () => void;
 }
 
@@ -2532,11 +2545,149 @@ export function createAydinDynamicBuildings(
     return bestT;
   };
 
+  /**
+   * Resolves horizontal actor/vehicle movement against all nearby OSM building footprint polygons.
+   * Uses sub-stepping + iterative closest-edge push-out so actors never penetrate building walls
+   * and smoothly slide along facades and corners.
+   */
+  const resolveActorCollision = (
+    prevX: number,
+    prevZ: number,
+    nextX: number,
+    nextZ: number,
+    radius: number
+  ): BuildingCollisionResult => {
+    const safeRadius = Math.max(0.35, radius);
+    const totalDx = nextX - prevX;
+    const totalDz = nextZ - prevZ;
+    const moveDist = Math.hypot(totalDx, totalDz);
+    const maxStep = Math.max(0.45, safeRadius * 0.6);
+    const subSteps = Math.max(1, Math.min(6, Math.ceil(moveDist / maxStep)));
+    const stepDx = totalDx / subSteps;
+    const stepDz = totalDz / subSteps;
+
+    let curX = prevX;
+    let curZ = prevZ;
+    let collided = false;
+    const radiusSq = safeRadius * safeRadius;
+
+    for (let step = 0; step < subSteps; step++) {
+      curX += stepDx;
+      curZ += stepDz;
+
+      const queryPad = safeRadius + 46;
+      const minIx = Math.floor((curX - queryPad) / CHUNK_SIZE_M);
+      const maxIx = Math.floor((curX + queryPad) / CHUNK_SIZE_M);
+      const minIz = Math.floor((curZ - queryPad) / CHUNK_SIZE_M);
+      const maxIz = Math.floor((curZ + queryPad) / CHUNK_SIZE_M);
+
+      // 3 relaxation passes cleanly resolve corners & narrow alleyways without oscillation
+      for (let iter = 0; iter < 3; iter++) {
+        let iterHit = false;
+
+        for (let ix = minIx; ix <= maxIx; ix++) {
+          for (let iz = minIz; iz <= maxIz; iz++) {
+            const chunk = chunks.get(`${ix},${iz}`);
+            if (!chunk || chunk.records.length === 0) continue;
+            const records = chunk.records;
+
+            for (let r = 0; r < records.length; r++) {
+              const rec = records[r];
+              const maxR = rec.radius + safeRadius + 0.6;
+              const dCx = curX - rec.cx;
+              const dCz = curZ - rec.cz;
+              if (dCx * dCx + dCz * dCz > maxR * maxR) continue;
+
+              const ring = rec.ring;
+              const n = ring.length;
+              if (n < 3) continue;
+
+              let bestDistSq = Infinity;
+              let closestX = curX;
+              let closestZ = curZ;
+              let edgeOutNx = 0;
+              let edgeOutNz = 1;
+
+              for (let i = 0, j = n - 1; i < n; j = i++) {
+                const ax = ring[j][0];
+                const az = ring[j][1];
+                const bx = ring[i][0];
+                const bz = ring[i][1];
+                const ex = bx - ax;
+                const ez = bz - az;
+                const lenSq = ex * ex + ez * ez;
+                let t = 0;
+                if (lenSq > 1e-6) {
+                  t = ((curX - ax) * ex + (curZ - az) * ez) / lenSq;
+                  if (t < 0) t = 0;
+                  else if (t > 1) t = 1;
+                }
+                const qx = ax + ex * t;
+                const qz = az + ez * t;
+                const dx = curX - qx;
+                const dz = curZ - qz;
+                const d2 = dx * dx + dz * dz;
+                if (d2 < bestDistSq) {
+                  bestDistSq = d2;
+                  closestX = qx;
+                  closestZ = qz;
+                  const eLen = Math.sqrt(lenSq) || 1;
+                  // Normalized ring has negative signedAreaXZ -> outward normal is (-ez, +ex)
+                  edgeOutNx = -ez / eLen;
+                  edgeOutNz = ex / eLen;
+                }
+              }
+
+              const inside = isPointInRingXZ(curX, curZ, ring);
+              if (inside) {
+                const toEdgeX = closestX - curX;
+                const toEdgeZ = closestZ - curZ;
+                const toEdgeLen = Math.hypot(toEdgeX, toEdgeZ);
+                let outX = edgeOutNx;
+                let outZ = edgeOutNz;
+                if (toEdgeLen > 1e-4) {
+                  outX = toEdgeX / toEdgeLen;
+                  outZ = toEdgeZ / toEdgeLen;
+                }
+                curX = closestX + outX * (safeRadius + 0.03);
+                curZ = closestZ + outZ * (safeRadius + 0.03);
+                collided = true;
+                iterHit = true;
+              } else if (bestDistSq < radiusSq) {
+                const dist = Math.sqrt(bestDistSq);
+                let outX = edgeOutNx;
+                let outZ = edgeOutNz;
+                if (dist > 1e-4) {
+                  outX = (curX - closestX) / dist;
+                  outZ = (curZ - closestZ) / dist;
+                }
+                const overlap = safeRadius - dist + 0.01;
+                curX += outX * overlap;
+                curZ += outZ * overlap;
+                collided = true;
+                iterHit = true;
+              }
+            }
+          }
+        }
+
+        if (!iterHit) break;
+      }
+    }
+
+    return {
+      x: THREE.MathUtils.clamp(curX, AYDIN_WORLD_BOUNDS.minX, AYDIN_WORLD_BOUNDS.maxX),
+      z: THREE.MathUtils.clamp(curZ, AYDIN_WORLD_BOUNDS.minZ, AYDIN_WORLD_BOUNDS.maxZ),
+      collided,
+    };
+  };
+
   return {
     group: rootGroup,
     ingestFromMap,
     update,
     computeCameraClearanceFraction,
+    resolveActorCollision,
     dispose,
   };
 }

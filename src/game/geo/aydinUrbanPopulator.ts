@@ -65,6 +65,7 @@ interface PlacedTreeSlot {
   rotY: number;
   variant: number;
   prunable: boolean;
+  isSidewalkEdge?: boolean;
   hidden: boolean;
 }
 
@@ -531,14 +532,14 @@ export function createAydinUrbanPopulator(
 
   const disposables: { dispose: () => void }[] = [];
 
-  // Generous pre-allocated capacities for dynamic OSM tile enrichment
-  const OLIVE_CAP = 1500;
-  const PINE_CAP = 650;
-  const PALM_CAP = 440;
-  const PLANE_CAP = 540;
-  const SHRUB_CAP = 960;
-  const LAMP_CAP = 560;
-  const BENCH_CAP = 240;
+  // Generous pre-allocated capacities for rich Aydın urban canopy & street lighting
+  const OLIVE_CAP = 2200;
+  const PINE_CAP = 900;
+  const PALM_CAP = 720;
+  const PLANE_CAP = 900;
+  const SHRUB_CAP = 1350;
+  const LAMP_CAP = 980;
+  const BENCH_CAP = 340;
 
   const treeScaleBase = ACTOR_GEO_SCALE * 1.18;
   const shrubScaleBase = ACTOR_GEO_SCALE * 1.0;
@@ -682,7 +683,7 @@ export function createAydinUrbanPopulator(
   const lampPoleGeo = createStreetLampPoleGeometry();
   const lampBulbGeo = createStreetLampBulbGeometry();
   const lampHaloGeo = createStreetLampHaloGeometry();
-  const lampPoolGeo = new THREE.PlaneGeometry(14.5, 14.5);
+  const lampPoolGeo = new THREE.PlaneGeometry(18.5, 18.5);
   lampPoolGeo.rotateX(-Math.PI / 2);
 
   const lampPoleMat = new THREE.MeshStandardMaterial({
@@ -692,15 +693,15 @@ export function createAydinUrbanPopulator(
   });
   const lampBulbMat = new THREE.MeshStandardMaterial({
     color: 0xfff3d4,
-    emissive: 0xffbc4c,
-    emissiveIntensity: 0.2,
-    roughness: 0.22,
+    emissive: 0xffb844,
+    emissiveIntensity: 0.25,
+    roughness: 0.2,
     metalness: 0.05,
   });
   const lampPoolTex = createWarmLightPoolTexture();
   const lampPoolMat = new THREE.MeshBasicMaterial({
     map: lampPoolTex,
-    color: 0xffcb6b,
+    color: 0xffd278,
     transparent: true,
     opacity: 0.0,
     blending: THREE.AdditiveBlending,
@@ -710,7 +711,7 @@ export function createAydinUrbanPopulator(
     polygonOffsetUnits: -2,
   });
   const lampHaloMat = new THREE.MeshBasicMaterial({
-    color: 0xffca66,
+    color: 0xffcc6b,
     transparent: true,
     opacity: 0.0,
     blending: THREE.AdditiveBlending,
@@ -746,11 +747,11 @@ export function createAydinUrbanPopulator(
     lampHaloMat
   );
 
-  // 3 Pooled real PointLights that snap to the closest street lamps to the player/camera at dusk & night
+  // 6 Pooled real PointLights that snap to the closest street lamps around the player/camera at dusk & night
   const pooledPointLights: THREE.PointLight[] = [];
-  const pointLightCount = isSoftwareGl ? 1 : 3;
+  const pointLightCount = isSoftwareGl ? 2 : 6;
   for (let i = 0; i < pointLightCount; i++) {
-    const pl = new THREE.PointLight(0xffc260, 0, 48, 1.8);
+    const pl = new THREE.PointLight(0xffbe52, 0, 64, 1.65);
     pl.castShadow = false;
     pl.visible = false;
     group.add(pl);
@@ -991,6 +992,34 @@ export function createAydinUrbanPopulator(
     return true;
   };
 
+  // Strict clearance check for sidewalk-edge boulevard trees (never protrudes onto asphalt, walls, or water)
+  const isCleanSidewalkTreeSpot = (x: number, z: number): boolean => {
+    if (!inWorldBounds(x, z)) return false;
+    if (isPointInCustomLandmarkExclusion(x, z, 1.5)) return false;
+    if (isWaterOccupied(x, z, 1)) return false;
+    if (isRoadOccupied(x, z, 0) || isBuildingOccupied(x, z, 0)) return false;
+    const r = 1.4;
+    if (
+      isRoadOccupied(x + r, z, 0) ||
+      isRoadOccupied(x - r, z, 0) ||
+      isRoadOccupied(x, z + r, 0) ||
+      isRoadOccupied(x, z - r, 0) ||
+      isBuildingOccupied(x + r, z, 0) ||
+      isBuildingOccupied(x - r, z, 0) ||
+      isBuildingOccupied(x, z + r, 0) ||
+      isBuildingOccupied(x, z - r, 0)
+    ) {
+      return false;
+    }
+    if (overlapsAny(x, z, 3.6, 3.6, colliders, 1.8)) return false;
+    return true;
+  };
+
+  const canPlaceSidewalkTree = (x: number, z: number, minCellSize: number): boolean => {
+    if (treeCells.has(cellKey(x, z, minCellSize))) return false;
+    return isCleanSidewalkTreeSpot(x, z);
+  };
+
   // Trees strictly avoid water (+3m), roads (+3m), buildings (+3m), and custom landmark footprints
   const canPlaceTree = (
     x: number,
@@ -1072,7 +1101,13 @@ export function createAydinUrbanPopulator(
   let lampDirty = false;
   let benchDirty = false;
 
-  const addOlive = (x: number, z: number, scaleMult = 1, prunable = true): boolean => {
+  const addOlive = (
+    x: number,
+    z: number,
+    scaleMult = 1,
+    prunable = true,
+    isSidewalkEdge = false
+  ): boolean => {
     if (oliveSlots.length >= OLIVE_CAP) return false;
     const idx = oliveSlots.length;
     const h = hash2D(Math.round(x), Math.round(z), 11);
@@ -1091,15 +1126,31 @@ export function createAydinUrbanPopulator(
     _cTmp.setHex(OLIVE_PALETTE[variant % OLIVE_PALETTE.length]);
     oliveCrowns.setColorAt(idx, _cTmp);
 
-    oliveSlots.push({ index: idx, x, z, scale, rotY, variant, prunable, hidden: false });
+    oliveSlots.push({
+      index: idx,
+      x,
+      z,
+      scale,
+      rotY,
+      variant,
+      prunable,
+      isSidewalkEdge,
+      hidden: false,
+    });
     oliveTrunks.count = oliveSlots.length;
     oliveCrowns.count = oliveSlots.length;
-    treeCells.add(cellKey(x, z, 11));
+    treeCells.add(cellKey(x, z, 9));
     oliveDirty = true;
     return true;
   };
 
-  const addPine = (x: number, z: number, scaleMult = 1, prunable = true): boolean => {
+  const addPine = (
+    x: number,
+    z: number,
+    scaleMult = 1,
+    prunable = true,
+    isSidewalkEdge = false
+  ): boolean => {
     if (pineSlots.length >= PINE_CAP) return false;
     const idx = pineSlots.length;
     const h = hash2D(Math.round(x), Math.round(z), 41);
@@ -1118,15 +1169,31 @@ export function createAydinUrbanPopulator(
     _cTmp.setHex(PINE_PALETTE[variant % PINE_PALETTE.length]);
     pineCrowns.setColorAt(idx, _cTmp);
 
-    pineSlots.push({ index: idx, x, z, scale, rotY, variant, prunable, hidden: false });
+    pineSlots.push({
+      index: idx,
+      x,
+      z,
+      scale,
+      rotY,
+      variant,
+      prunable,
+      isSidewalkEdge,
+      hidden: false,
+    });
     pineTrunks.count = pineSlots.length;
     pineCrowns.count = pineSlots.length;
-    treeCells.add(cellKey(x, z, 11));
+    treeCells.add(cellKey(x, z, 9));
     pineDirty = true;
     return true;
   };
 
-  const addPalm = (x: number, z: number, scaleMult = 1, prunable = true): boolean => {
+  const addPalm = (
+    x: number,
+    z: number,
+    scaleMult = 1,
+    prunable = true,
+    isSidewalkEdge = false
+  ): boolean => {
     if (palmSlots.length >= PALM_CAP) return false;
     const idx = palmSlots.length;
     const h = hash2D(Math.round(x), Math.round(z), 79);
@@ -1144,15 +1211,31 @@ export function createAydinUrbanPopulator(
     _cTmp.setHex(PALM_PALETTE[variant % PALM_PALETTE.length]);
     palmCrowns.setColorAt(idx, _cTmp);
 
-    palmSlots.push({ index: idx, x, z, scale, rotY, variant, prunable, hidden: false });
+    palmSlots.push({
+      index: idx,
+      x,
+      z,
+      scale,
+      rotY,
+      variant,
+      prunable,
+      isSidewalkEdge,
+      hidden: false,
+    });
     palmTrunks.count = palmSlots.length;
     palmCrowns.count = palmSlots.length;
-    treeCells.add(cellKey(x, z, 11));
+    treeCells.add(cellKey(x, z, 9));
     palmDirty = true;
     return true;
   };
 
-  const addPlane = (x: number, z: number, scaleMult = 1, prunable = true): boolean => {
+  const addPlane = (
+    x: number,
+    z: number,
+    scaleMult = 1,
+    prunable = true,
+    isSidewalkEdge = false
+  ): boolean => {
     if (planeSlots.length >= PLANE_CAP) return false;
     const idx = planeSlots.length;
     const h = hash2D(Math.round(x), Math.round(z), 97);
@@ -1171,10 +1254,20 @@ export function createAydinUrbanPopulator(
     _cTmp.setHex(PLANE_PALETTE[variant % PLANE_PALETTE.length]);
     planeCrowns.setColorAt(idx, _cTmp);
 
-    planeSlots.push({ index: idx, x, z, scale, rotY, variant, prunable, hidden: false });
+    planeSlots.push({
+      index: idx,
+      x,
+      z,
+      scale,
+      rotY,
+      variant,
+      prunable,
+      isSidewalkEdge,
+      hidden: false,
+    });
     planeTrunks.count = planeSlots.length;
     planeCrowns.count = planeSlots.length;
-    treeCells.add(cellKey(x, z, 12));
+    treeCells.add(cellKey(x, z, 10));
     planeDirty = true;
     return true;
   };
@@ -1248,7 +1341,7 @@ export function createAydinUrbanPopulator(
     normalZ = 0
   ): boolean => {
     if (placedLamps.length >= LAMP_CAP) return false;
-    if (lampCells.has(cellKey(x, z, 20))) return false;
+    if (lampCells.has(cellKey(x, z, 13))) return false;
     if (!isCleanSidewalkFurnitureSpot(x, z, 0.95)) return false;
 
     const idx = placedLamps.length;
@@ -1270,7 +1363,7 @@ export function createAydinUrbanPopulator(
     lampBulbs.count = placedLamps.length;
     lampPools.count = placedLamps.length;
     lampHalos.count = placedLamps.length;
-    lampCells.add(cellKey(x, z, 20));
+    lampCells.add(cellKey(x, z, 13));
     lampDirty = true;
     return true;
   };
@@ -1490,15 +1583,22 @@ export function createAydinUrbanPopulator(
   };
 
   const reconcileAllPropsAgainstObstacles = () => {
-    // 1. Prune ALL trees (olive, pine, palm, plane) touching buildings, roads (+3m), or water (+3m)
-    for (let i = 0; i < oliveSlots.length; i++) {
-      const slot = oliveSlots[i];
-      if (!slot.prunable || slot.hidden) continue;
-      if (
+    const isTreeSlotInvalid = (slot: PlacedTreeSlot): boolean => {
+      if (slot.isSidewalkEdge) {
+        return !isCleanSidewalkTreeSpot(slot.x, slot.z);
+      }
+      return (
         isBuildingOccupied(slot.x, slot.z, 1) ||
         isRoadOccupied(slot.x, slot.z, 1) ||
         isWaterOccupied(slot.x, slot.z, 1)
-      ) {
+      );
+    };
+
+    // 1. Prune ALL trees (olive, pine, palm, plane) touching buildings, roads, or water
+    for (let i = 0; i < oliveSlots.length; i++) {
+      const slot = oliveSlots[i];
+      if (!slot.prunable || slot.hidden) continue;
+      if (isTreeSlotInvalid(slot)) {
         hideTreeSlot(slot, oliveTrunks, oliveCrowns);
         oliveDirty = true;
       }
@@ -1506,11 +1606,7 @@ export function createAydinUrbanPopulator(
     for (let i = 0; i < pineSlots.length; i++) {
       const slot = pineSlots[i];
       if (!slot.prunable || slot.hidden) continue;
-      if (
-        isBuildingOccupied(slot.x, slot.z, 1) ||
-        isRoadOccupied(slot.x, slot.z, 1) ||
-        isWaterOccupied(slot.x, slot.z, 1)
-      ) {
+      if (isTreeSlotInvalid(slot)) {
         hideTreeSlot(slot, pineTrunks, pineCrowns);
         pineDirty = true;
       }
@@ -1518,11 +1614,7 @@ export function createAydinUrbanPopulator(
     for (let i = 0; i < palmSlots.length; i++) {
       const slot = palmSlots[i];
       if (!slot.prunable || slot.hidden) continue;
-      if (
-        isBuildingOccupied(slot.x, slot.z, 1) ||
-        isRoadOccupied(slot.x, slot.z, 1) ||
-        isWaterOccupied(slot.x, slot.z, 1)
-      ) {
+      if (isTreeSlotInvalid(slot)) {
         hideTreeSlot(slot, palmTrunks, palmCrowns);
         palmDirty = true;
       }
@@ -1530,11 +1622,7 @@ export function createAydinUrbanPopulator(
     for (let i = 0; i < planeSlots.length; i++) {
       const slot = planeSlots[i];
       if (!slot.prunable || slot.hidden) continue;
-      if (
-        isBuildingOccupied(slot.x, slot.z, 1) ||
-        isRoadOccupied(slot.x, slot.z, 1) ||
-        isWaterOccupied(slot.x, slot.z, 1)
-      ) {
+      if (isTreeSlotInvalid(slot)) {
         hideTreeSlot(slot, planeTrunks, planeCrowns);
         planeDirty = true;
       }
@@ -1662,25 +1750,25 @@ export function createAydinUrbanPopulator(
 
     const baseStep =
       category === 'orchard'
-        ? 16
+        ? 12
         : category === 'wood'
-          ? 17
+          ? 13
           : category === 'park'
-            ? 19
-            : 22;
-    const step = Math.max(12, Math.round(baseStep - hillBoost * 4.5));
+            ? 14
+            : 16;
+    const step = Math.max(10, Math.round(baseStep - hillBoost * 3.5));
 
     const startX = Math.floor(minX / step) * step;
     const startZ = Math.floor(minZ / step) * step;
     let placedInPoly = 0;
-    const maxPerPoly = 54;
+    const maxPerPoly = 90;
 
     for (let gx = startX; gx <= maxX && placedInPoly < maxPerPoly; gx += step) {
       for (let gz = startZ; gz <= maxZ && placedInPoly < maxPerPoly; gz += step) {
         const jx = gx + (hash2D(gx, gz, 211) - 0.5) * step * 0.68;
         const jz = gz + (hash2D(gx, gz, 223) - 0.5) * step * 0.68;
         if (!pointInRingXZ(jx, jz, ringXZ)) continue;
-        if (!canPlaceTree(jx, jz, 12)) continue;
+        if (!canPlaceTree(jx, jz, 9)) continue;
 
         const r = hash2D(gx, gz, 229);
         let ok = false;
@@ -1756,14 +1844,42 @@ export function createAydinUrbanPopulator(
         : [0, 0.4, -0.3];
     const benchNudges = isPrimary ? [0, 0.6, -0.4, 1.0] : [0, 0.45, -0.3];
 
-    const lampStep = isPrimary ? 30 : isSecondary ? 38 : isPedestrian ? 34 : 56;
-    const benchStep = isPrimary ? 64 : isSecondary ? 82 : isPedestrian ? 32 : 9999;
-    const openGapTreeStep = isPrimary ? 44 : isSecondary ? 54 : 9999;
+    const lampStep = isPrimary ? 19 : isSecondary ? 24 : isPedestrian ? 22 : 34;
+    const benchStep = isPrimary ? 52 : isSecondary ? 68 : isPedestrian ? 28 : 9999;
+    const openGapTreeStep = isPrimary ? 22 : isSecondary ? 28 : isPedestrian ? 26 : 38;
 
-    let lampAccum = 12;
-    let benchAccum = 28;
-    let treeAccum = 24;
+    let lampAccum = 9;
+    let benchAccum = 24;
+    let treeAccum = 14;
     let stepIdx = 0;
+
+    const tryPlaceBoulevardTree = (
+      px: number,
+      pz: number,
+      nx: number,
+      nz: number,
+      side: 1 | -1
+    ): boolean => {
+      const candidateOffsets = isPrimary
+        ? [lampBaseOff + 1.4, lampBaseOff + 3.2, lampBaseOff + 5.0]
+        : isSecondary
+          ? [lampBaseOff + 1.3, lampBaseOff + 3.0, lampBaseOff + 4.8]
+          : [lampBaseOff + 1.5, lampBaseOff + 3.2];
+      for (let o = 0; o < candidateOffsets.length; o++) {
+        const off = candidateOffsets[o];
+        const tx = px + nx * off * side;
+        const tz = pz + nz * off * side;
+        const isEdge = o === 0;
+        const ok = isEdge ? canPlaceSidewalkTree(tx, tz, 10) : canPlaceTree(tx, tz, 10);
+        if (!ok) continue;
+        const r = hash2D(Math.round(tx), Math.round(tz), 307);
+        if (r < 0.36) return addPlane(tx, tz, 0.92, true, isEdge);
+        if (r < 0.68) return addOlive(tx, tz, 0.92, true, isEdge);
+        if (isPrimary && r < 0.92) return addPalm(tx, tz, 0.94, true, isEdge);
+        return addOlive(tx, tz, 0.9, true, isEdge);
+      }
+      return false;
+    };
 
     for (let i = 0; i < coords.length - 1; i++) {
       const [lngA, latA] = coords[i];
@@ -1789,14 +1905,14 @@ export function createAydinUrbanPopulator(
         const px = ax + ux * d;
         const pz = az + uz * d;
 
-        // Primary boulevards get balanced lamps on both sidewalks; secondary/minor stagger left/right
+        // Primary & secondary boulevards get balanced lamps on both sidewalks; minor streets stagger left/right
         const primarySide: 1 | -1 = stepIdx % 2 === 0 ? 1 : -1;
         tryPlaceOnSidewalkMargin(px, pz, nx, nz, primarySide, lampBaseOff, lampNudges, (lx, lz, onx, onz) => {
           const facingRoadAngle = Math.atan2(onz, -onx);
           return addLamp(lx, lz, facingRoadAngle, onx, onz);
         });
 
-        if (isPrimary) {
+        if (isPrimary || isSecondary) {
           const oppSide: 1 | -1 = primarySide === 1 ? -1 : 1;
           tryPlaceOnSidewalkMargin(px, pz, nx, nz, oppSide, lampBaseOff, lampNudges, (lx, lz, onx, onz) => {
             const facingRoadAngle = Math.atan2(onz, -onx);
@@ -1822,27 +1938,21 @@ export function createAydinUrbanPopulator(
         benchAccum = (benchAccum + segLen) % benchStep;
       }
 
-      // 3. Only place avenue trees/shrubs where there is a generous open green pocket OUTSIDE the sidewalk & buildings
+      // 3. Denser sidewalk-edge & green-pocket trees strictly clear of asphalt, buildings, and water
       if (openGapTreeStep < 500) {
         for (let d = Math.max(treeAccum, safeStart); d < safeEnd; d += openGapTreeStep) {
           const px = ax + ux * d;
           const pz = az + uz * d;
           const side: 1 | -1 = Math.round((px - pz) * 0.09) % 2 === 0 ? 1 : -1;
-          const treeOff = lampBaseOff + 4.8;
-          const tx = px + nx * treeOff * side;
-          const tz = pz + nz * treeOff * side;
-          if (canPlaceTree(tx, tz, 14)) {
-            const r = hash2D(Math.round(tx), Math.round(tz), 307);
-            if (r < 0.38) addPlane(tx, tz, 0.94, true);
-            else if (r < 0.72) addOlive(tx, tz, 0.92, true);
-            else if (isPrimary) addPalm(tx, tz, 0.94, true);
-            else addOlive(tx, tz, 0.9, true);
+          tryPlaceBoulevardTree(px, pz, nx, nz, side);
+          if (isPrimary || isSecondary) {
+            tryPlaceBoulevardTree(px, pz, nx, nz, side === 1 ? -1 : 1);
           }
-          if (hash2D(Math.round(px), Math.round(pz), 313) < 0.38) {
-            const fx = px - nx * (lampBaseOff + 2.4) * side;
-            const fz = pz - nz * (lampBaseOff + 2.4) * side;
-            if (canPlaceShrub(fx, fz, 6, false)) {
-              addShrubCluster(fx, fz, 0.84, true);
+          if (hash2D(Math.round(px), Math.round(pz), 313) < 0.48) {
+            const fx = px - nx * (lampBaseOff + 1.8) * side;
+            const fz = pz - nz * (lampBaseOff + 1.8) * side;
+            if (canPlaceShrub(fx, fz, 5, false)) {
+              addShrubCluster(fx, fz, 0.86, true);
             }
           }
         }
@@ -2089,37 +2199,37 @@ export function createAydinUrbanPopulator(
     const { dt, elapsed, lookX, lookZ, season, frostFactor, lampLevel, goldenWarmth, nightMix } =
       params;
 
-    // 1. Warm Evening & Golden Hour Streetlight Glow
+    // 1. Rich Warm Evening & Golden Hour Streetlight Glow
     const glowFactor = THREE.MathUtils.clamp(
-      Math.max(lampLevel, goldenWarmth * 0.58, nightMix),
+      Math.max(lampLevel, goldenWarmth * 0.68, nightMix),
       0,
       1
     );
-    const targetEmissive = 0.14 + glowFactor * 2.95;
+    const targetEmissive = 0.18 + glowFactor * 4.2;
     lampBulbMat.emissiveIntensity = THREE.MathUtils.damp(
       lampBulbMat.emissiveIntensity,
       targetEmissive,
       3.5,
       dt
     );
-    lampBulbMat.color.lerpColors(_cLampDay, _cLampWarm, glowFactor * 0.65);
+    lampBulbMat.color.lerpColors(_cLampDay, _cLampWarm, glowFactor * 0.78);
 
     const targetPoolOpacity =
-      glowFactor > 0.12 ? THREE.MathUtils.clamp((glowFactor - 0.1) * 0.88, 0, 0.78) : 0;
+      glowFactor > 0.1 ? THREE.MathUtils.clamp((glowFactor - 0.08) * 0.98, 0, 0.88) : 0;
     lampPoolMat.opacity = THREE.MathUtils.damp(lampPoolMat.opacity, targetPoolOpacity, 3.2, dt);
     lampPools.visible = lampPoolMat.opacity > 0.015;
 
     const targetHaloOpacity =
-      glowFactor > 0.15 ? THREE.MathUtils.clamp((glowFactor - 0.14) * 0.56, 0, 0.44) : 0;
+      glowFactor > 0.12 ? THREE.MathUtils.clamp((glowFactor - 0.1) * 0.72, 0, 0.58) : 0;
     lampHaloMat.opacity = THREE.MathUtils.damp(lampHaloMat.opacity, targetHaloOpacity, 3.2, dt);
     lampHalos.visible = lampHaloMat.opacity > 0.015;
 
-    // 2. Snap 3 pooled real PointLights to the closest street lamps near the player/camera
+    // 2. Snap pooled real PointLights to the closest street lamps near the player/camera
     lightPoolUpdateAccum += dt;
-    if (lightPoolUpdateAccum >= 0.16) {
+    if (lightPoolUpdateAccum >= 0.14) {
       lightPoolUpdateAccum = 0;
       const activeIntensity =
-        glowFactor > 0.18 ? (glowFactor - 0.16) * (16 + Math.sin(elapsed * 2.1) * 0.8) : 0;
+        glowFactor > 0.14 ? (glowFactor - 0.12) * (28 + Math.sin(elapsed * 2.1) * 1.1) : 0;
 
       if (activeIntensity <= 0.1 || placedLamps.length === 0) {
         for (let i = 0; i < pooledPointLights.length; i++) {
