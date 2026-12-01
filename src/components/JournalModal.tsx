@@ -94,7 +94,12 @@ export function JournalModal({
     });
   }, [selectedCategory, statusFilter, discoveredSet]);
 
-  const discoveryPct = Math.round((discoveredIds.length / Math.max(1, LANDMARKS.length)) * 100);
+  const validDiscoveredCount = useMemo(
+    () => LANDMARKS.filter((lm) => discoveredSet.has(lm.id)).length,
+    [discoveredSet]
+  );
+  const discoveryPct =
+    LANDMARKS.length === 0 ? 0 : Math.round((validDiscoveredCount / LANDMARKS.length) * 100);
 
   const selectedCityDef =
     selectedCityFilter === 'all' ? null : ANCIENT_CITY_MAP.get(selectedCityFilter) ?? null;
@@ -114,7 +119,7 @@ export function JournalModal({
               Efeler Keşif Defteri
             </h2>
             <p className="text-xs text-[#6A523B] mt-1 font-medium font-mono-num">
-              {discoveredIds.length} / {LANDMARKS.length} mekan keşfedildi ·{' '}
+              {validDiscoveredCount} / {LANDMARKS.length} mekan keşfedildi ·{' '}
               {discoveredMuseumIds.length} / {MUSEUM_EXHIBITS.length} antik müze eseri
             </p>
           </div>
@@ -192,7 +197,7 @@ export function JournalModal({
                     <span className="font-semibold text-[#2E2219]">Kent Keşif İlerlemesi</span>
                     {' · '}
                     <span className="font-mono-num">
-                      {discoveredIds.length}/{LANDMARKS.length} mekan (%{discoveryPct})
+                      {validDiscoveredCount}/{LANDMARKS.length} mekan (%{discoveryPct})
                     </span>
                   </div>
 
@@ -259,7 +264,29 @@ export function JournalModal({
               </div>
 
               {/* Architectural Catalog Cards */}
-              {filteredLandmarks.length === 0 ? (
+              {LANDMARKS.length === 0 ? (
+                <div className="rounded-xl border border-[#D4C1A2] bg-[#FBF6EC] px-6 py-10 text-center space-y-2.5">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-[#8A6D50] font-semibold">
+                    Yeni Mimari Koleksiyon
+                  </div>
+                  <p className="font-display text-base font-bold text-[#2E2219]">
+                    Özel Keşif Mekanları Hazırlanıyor
+                  </p>
+                  <p className="text-xs text-[#6A523B] max-w-md mx-auto leading-relaxed">
+                    İlk prototipten kalan eski mekanlar, yapılar ve NPC’ler temizlendi. Aydın
+                    haritasında binalar tek tek özelleştirildikçe görsel kartları ve mimari notları
+                    burada listelenecek.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setTab('museum')}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#8F5624] hover:bg-[#7A471D] text-[#FBF6EC] text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    <Landmark className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Antik Müze Koleksiyonuna Bak</span>
+                  </button>
+                </div>
+              ) : filteredLandmarks.length === 0 ? (
                 <div className="rounded-xl border border-[#D4C1A2] bg-[#FBF6EC] px-6 py-10 text-center space-y-2">
                   <p className="font-display text-base font-bold text-[#2E2219]">
                     Bu filtrede kayıtlı mekan bulunamadı
@@ -618,6 +645,17 @@ export function JournalModal({
             </div>
           ) : tab === 'errands' ? (
             <div className="space-y-3.5">
+              {COZY_ERRANDS.length === 0 && (
+                <div className="rounded-xl border border-[#D4C1A2] bg-[#FBF6EC] px-6 py-10 text-center space-y-2">
+                  <p className="font-display text-base font-bold text-[#2E2219]">
+                    Sakin Görevler Yenileniyor
+                  </p>
+                  <p className="text-xs text-[#6A523B] max-w-md mx-auto leading-relaxed">
+                    Özel binalar ve esnaf noktaları haritaya eklendikçe yeni teslimat ve şehir
+                    görevleri burada açılacak.
+                  </p>
+                </div>
+              )}
               {COZY_ERRANDS.map((err) => {
                 const isActive = activeErrand?.id === err.id;
                 const isCompleted = completedErrandIds.includes(err.id);

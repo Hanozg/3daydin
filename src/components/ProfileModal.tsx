@@ -235,7 +235,7 @@ export function ProfileModal({
           <div className="rounded-2xl bg-[#FAF2E2] border border-[#B99464]/50 p-3 text-center">
             <div className="text-[11px] font-semibold text-[#6B5038]">Keşfedilen Yer</div>
             <div className="font-mono-num text-lg font-bold text-[#4B743B] mt-0.5">
-              {discoveredIds.length}/{LANDMARKS.length}
+              {discoveredIds.filter((id) => LANDMARKS.some((lm) => lm.id === id)).length}/{LANDMARKS.length}
             </div>
           </div>
           <div className="rounded-2xl bg-[#FAF2E2] border border-[#B99464]/50 p-3 text-center">

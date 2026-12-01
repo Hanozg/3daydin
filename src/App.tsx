@@ -7,7 +7,6 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameHUD } from './components/GameHUD';
 import { JournalModal } from './components/JournalModal';
 import { AncientMuseumView } from './components/museum/AncientMuseumView';
-import { NpcDialogueModal } from './components/NpcDialogueModal';
 import { PauseModal } from './components/PauseModal';
 import { ProfileModal } from './components/ProfileModal';
 import { RealAydinMapModal } from './components/RealAydinMapModal';
@@ -19,7 +18,6 @@ import {
   getAncientCityByLandmarkId,
 } from './data/ancientMuseumData';
 import {
-  COZY_ERRANDS,
   DEFAULT_AVATAR_CONFIG,
   getRadioStationForDistrict,
   LANDMARKS,
@@ -31,7 +29,6 @@ import { useGamePersistence } from './hooks/useGamePersistence';
 import { useTradeSystem } from './hooks/useTradeSystem';
 import {
   AncientCityId,
-  BuildingNpcDef,
   CameraPreset,
   ErrandDef,
   ExplorationMode,
@@ -40,11 +37,9 @@ import {
   LandmarkDef,
   LofiTrackId,
   MuseumExhibitDef,
-  NpcActionOption,
   PlayerHudSnapshot,
   SandboxHudState,
   SeasonType,
-  StreetInteractionType,
   TimeOfDay,
   WeatherType,
 } from './types/game';
@@ -76,7 +71,6 @@ export default function App() {
     avatarEmoji,
     setAvatarEmoji,
     chattedNpcIds,
-    setChattedNpcIds,
     discoveredIds,
     setDiscoveredIds,
     discoveredMuseumIds,
@@ -130,8 +124,6 @@ export default function App() {
   const [agendaOpen, setAgendaOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [activeNpc, setActiveNpc] = useState<BuildingNpcDef | null>(null);
-  const [activeNpcIsFirstChat, setActiveNpcIsFirstChat] = useState(false);
   const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   const [explorationMode, setExplorationMode] = useState<ExplorationMode>('vehicle');
@@ -328,27 +320,6 @@ export default function App() {
     );
   }, [showErrandToast]);
 
-  const handleStreetEvent = useCallback(
-    (type: StreetInteractionType) => {
-      if (type === 'musicians') {
-        setExplorationMode((prev) => (prev === 'vehicle' ? 'walk' : prev));
-        showErrandToast(
-          'Kent Meydanı’nda Zeybek çalıyor — Efeler halk oyununa katıldınız!'
-        );
-      } else if (type === 'lokma') {
-        setLokmaPower((p) => p + 1);
-        showErrandToast('Bey Camii önünden taze hayır lokması aldınız! +1 Lokma Puanı');
-      } else if (type === 'vendor') {
-        showErrandToast('“Mendil yara bandı ıslak mendil lif ister misiniz ? buyrunnn”');
-      } else if (type === 'guitar_band') {
-        showErrandToast(
-          'Nevzat Biçer Parkı’nda gençler akustik gitar çalıp eşlik ediyor — keyifli dinletiler!'
-        );
-      }
-    },
-    [setLokmaPower, showErrandToast]
-  );
-
   const handlePurchaseFurnitureStyle = useCallback(
     (item: FurnitureStyleDef): boolean => {
       const alreadyOwned =
@@ -396,46 +367,6 @@ export default function App() {
       showErrandToast,
       unlockedFurnitureStyles,
     ]
-  );
-
-  const handleInteractNpc = useCallback(
-    (npc: BuildingNpcDef) => {
-      audioEngine.init();
-      canvasRef.current?.setTouchInput({
-        forward: false,
-        backward: false,
-        left: false,
-        right: false,
-        flap: false,
-        dive: false,
-      });
-      const isFirst = !chattedNpcIds.includes(npc.id);
-      if (isFirst) {
-        setChattedNpcIds((prev) => (prev.includes(npc.id) ? prev : [...prev, npc.id]));
-        setCoins((c) => c + 5);
-      }
-      setActiveNpcIsFirstChat(isFirst);
-      setActiveNpc(npc);
-    },
-    [chattedNpcIds, setChattedNpcIds, setCoins]
-  );
-
-  const handleSelectNpcAction = useCallback(
-    (npc: BuildingNpcDef, action: NpcActionOption) => {
-      if (coins < action.cost) return;
-      audioEngine.init();
-      audioEngine.playDiscoveryChime();
-      setCoins((c) => Math.max(0, c - action.cost));
-      setActiveNpc(null);
-      showErrandToast(action.resultMessage);
-      if (action.startsWalk) {
-        setExplorationMode('walk');
-        canvasRef.current?.startCompanionWalk(npc, action.treat);
-      } else {
-        canvasRef.current?.giveTreat(action.treat);
-      }
-    },
-    [coins, setCoins, showErrandToast]
   );
 
   const handleNavigateToLandmark = useCallback((lm: LandmarkDef) => {
@@ -577,7 +508,6 @@ export default function App() {
   const handleEnterSandbox = useCallback(() => {
     audioEngine.init();
     resetMotionAndModals();
-    setActiveNpc(null);
     setInHome(false);
     setInAncientMuseum(false);
     setSandboxMode(true);
@@ -597,7 +527,6 @@ export default function App() {
           setActiveAncientCityId(nearbyCity.id);
         }
       }
-      setActiveNpc(null);
       setSandboxMode(false);
       setInHome(false);
       setInAncientMuseum(true);
@@ -689,8 +618,6 @@ export default function App() {
           setTradeMarketOpen(false);
         } else if (agendaOpen) {
           setAgendaOpen(false);
-        } else if (activeNpc) {
-          setActiveNpc(null);
         } else if (realMapOpen) {
           setRealMapOpen(false);
         } else if (journalOpen) {
@@ -715,7 +642,6 @@ export default function App() {
         !inAncientMuseum &&
         !profileOpen &&
         !aboutOpen &&
-        !activeNpc &&
         !typing;
       if (!inCityPlay) return;
 
@@ -765,7 +691,6 @@ export default function App() {
   }, [
     aboutOpen,
     activeErrand,
-    activeNpc,
     agendaOpen,
     discoveredIds,
     errandPickedUp,
@@ -808,7 +733,7 @@ export default function App() {
   }, []);
 
   const effectivePhase: GamePhase =
-    (journalOpen || realMapOpen || tradeMarketOpen || profileOpen || aboutOpen || Boolean(activeNpc)) &&
+    (journalOpen || realMapOpen || tradeMarketOpen || profileOpen || aboutOpen) &&
     phase === 'playing'
       ? 'paused'
       : phase;
@@ -903,9 +828,6 @@ export default function App() {
             onDiscoverLandmark={handleDiscoverLandmark}
             onErrandAction={handleErrandAction}
             onInspectSignpost={handleInspectSignpost}
-            onStreetEvent={handleStreetEvent}
-            onInteractNpc={handleInteractNpc}
-            onWalkChatMessage={showErrandToast}
             onAutoTimeSync={setTimeOfDay}
             onAutoWeatherSync={handleAutoWeatherSync}
             onCollectCrumb={(amt) => setCoins((c) => c + amt)}
@@ -959,7 +881,6 @@ export default function App() {
         !tradeMarketOpen &&
         !profileOpen &&
         !aboutOpen &&
-        !activeNpc &&
         !inHome &&
         !inAncientMuseum && (
         <GameHUD
@@ -1019,7 +940,6 @@ export default function App() {
             });
           }}
           onChangeCameraPreset={setCameraPreset}
-          onInteractNpc={handleInteractNpc}
           onToggleMute={handleToggleMute}
           onToggleMusic={handleToggleMusic}
           onToggleVoiceGuide={handleToggleVoiceGuide}
@@ -1072,7 +992,6 @@ export default function App() {
         !realMapOpen &&
         !profileOpen &&
         !aboutOpen &&
-        !activeNpc &&
         !inHome &&
         !inAncientMuseum && (
           <SandboxOverlay
@@ -1121,40 +1040,6 @@ export default function App() {
             onAdjustZoom={handleAdjustZoom}
           />
         )}
-
-      {activeNpc && !inHome && (() => {
-        const availableErrandForNpc =
-          COZY_ERRANDS.find(
-            (err) =>
-              err.fromLandmarkId === activeNpc.landmarkId &&
-              err.id !== activeErrand?.id &&
-              !completedErrandIds.includes(err.id)
-          ) ?? null;
-        const isActiveFromNpc = Boolean(
-          activeErrand && activeErrand.fromLandmarkId === activeNpc.landmarkId
-        );
-        return (
-          <NpcDialogueModal
-            npc={activeNpc}
-            coins={coins}
-            isFirstChat={activeNpcIsFirstChat}
-            availableErrand={availableErrandForNpc}
-            isActiveErrandFromNpc={isActiveFromNpc}
-            onAcceptErrand={(err) => {
-              audioEngine.init();
-              audioEngine.playDiscoveryChime();
-              setActiveErrand(err);
-              setErrandPickedUp(true);
-              setActiveNpc(null);
-              const destName =
-                LANDMARKS.find((l) => l.id === err.toLandmarkId)?.name || 'hedefe';
-              showErrandToast(`${err.title} alındı! Şimdi ${destName} noktasına ulaştırın.`);
-            }}
-            onSelectAction={handleSelectNpcAction}
-            onClose={() => setActiveNpc(null)}
-          />
-        );
-      })()}
 
       {journalOpen && !inHome && (
         <JournalModal
@@ -1267,11 +1152,10 @@ export default function App() {
         !tradeMarketOpen &&
         !profileOpen &&
         !aboutOpen &&
-        !activeNpc &&
         !inHome &&
         !inAncientMuseum && (
           <PauseModal
-            discoveredCount={discoveredIds.length}
+            discoveredCount={discoveredIds.filter((id) => LANDMARKS.some((lm) => lm.id === id)).length}
             totalLandmarks={LANDMARKS.length}
             coins={coins}
             onResume={() => setPhase('playing')}

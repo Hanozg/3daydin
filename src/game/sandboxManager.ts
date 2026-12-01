@@ -31,7 +31,11 @@ import {
   getTerrainHeightAt,
   getWalkableSurfaceHeightAt,
 } from './terrain';
-import { RoadNetworkHandle } from './world/roadNetwork';
+export interface RoadNetworkHandle {
+  group: THREE.Group;
+  rebuild: () => void;
+  dispose: () => void;
+}
 
 const SANDBOX_STORAGE_KEY_V1 = 'efeler_sandbox_layout_v1';
 const SANDBOX_STORAGE_KEY_V2 = 'efeler_sandbox_layout_v2';

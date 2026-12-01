@@ -206,7 +206,7 @@ export function TopTelemetryBar({
               )}
               <span aria-hidden="true">·</span>
               <span className="font-mono-num">
-                {discoveredIds.length}/{LANDMARKS.length}
+                {discoveredIds.filter((id) => LANDMARKS.some((lm) => lm.id === id)).length}/{LANDMARKS.length}
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono-num text-[#B84C27] font-semibold">{coins} İncir</span>

@@ -66,7 +66,7 @@ export interface GameHUDProps {
   onChangeLofiTrack: (next: LofiTrackId) => void;
   onToggleAutoDistrictRadio: () => void;
   onChangeCameraPreset: (next: CameraPreset) => void;
-  onInteractNpc: (npc: BuildingNpcDef) => void;
+  onInteractNpc?: (npc: BuildingNpcDef) => void;
   onToggleMute: () => void;
   onToggleMusic: () => void;
   onToggleVoiceGuide: () => void;

@@ -125,19 +125,6 @@ export const LANDMARK_REAL_COORDS: Record<string, [number, number]> = {
 
 export const PLAYER_HOME_REAL_LATLNG: [number, number] = [37.8461, 27.8438];
 
-export const SIGNPOST_REAL_LATLNGS: [number, number][] = [
-  [37.8461, 27.8455], // Adnan Menderes Blv. — Kent Meydanı & Sevgi Yolu kavşağı
-  [37.8449, 27.8482], // Hükümet Blv. — Tabakhane Doğu kavşağı
-];
-
-export const INTERACTION_REAL_COORDS = {
-  musicians: [37.84542, 27.84512] as [number, number], // Atatürk Kent Meydanı güneybatı promenade
-  lokmaStand: [37.8473, 27.8443] as [number, number], // Bey Camii önü
-  libraryVendor: [37.8465, 27.8450] as [number, number], // Sevgi Yolu / kütüphane önü
-  parkGuitarBand: [37.8449, 27.8345] as [number, number], // Nevzat Biçer Parkı çim amfi
-  figTree: [37.84542, 27.84568] as [number, number], // Atatürk Kent Meydanı İncir Ağacı
-};
-
 export interface LandmarkExclusionZone {
   id: string;
   lat: number;
@@ -147,30 +134,10 @@ export interface LandmarkExclusionZone {
   radiusM: number;
 }
 
+// Only active custom-built footprints are excluded from OSM buildings.
+// As buildings are customized one by one, their exclusion footprints can be added here.
 const RAW_EXCLUSION_RADII: Array<{ id: string; latLng: [number, number]; radiusM: number }> = [
-  // Centered cleanly on Atatürk Kent Meydanı (37.8453, 27.8454)
-  { id: 'kentmeydani', latLng: LANDMARK_REAL_COORDS.kentmeydani, radiusM: 34 },
-  { id: 'saribelediye', latLng: LANDMARK_REAL_COORDS.saribelediye, radiusM: 38 },
-  { id: 'sevgiyolu', latLng: LANDMARK_REAL_COORDS.sevgiyolu, radiusM: 30 },
-  { id: 'beycamii', latLng: LANDMARK_REAL_COORDS.beycamii, radiusM: 32 },
-  { id: 'ramazanpasa', latLng: LANDMARK_REAL_COORDS.ramazanpasa, radiusM: 36 },
-  { id: 'cihanoglu', latLng: LANDMARK_REAL_COORDS.cihanoglu, radiusM: 38 },
-  { id: 'nasuhpasa', latLng: LANDMARK_REAL_COORDS.nasuhpasa, radiusM: 40 },
-  { id: 'yagcilarici', latLng: LANDMARK_REAL_COORDS.yagcilarici, radiusM: 36 },
-  { id: 'trengari', latLng: LANDMARK_REAL_COORDS.trengari, radiusM: 42 },
-  { id: 'arkeolojimuzesi', latLng: LANDMARK_REAL_COORDS.arkeolojimuzesi, radiusM: 44 },
-  { id: 'ortamahalle', latLng: LANDMARK_REAL_COORDS.ortamahalle, radiusM: 38 },
-  { id: 'tekstilpark', latLng: LANDMARK_REAL_COORDS.tekstilpark, radiusM: 56 },
-  { id: 'kipaavm', latLng: LANDMARK_REAL_COORDS.kipaavm, radiusM: 52 },
-  { id: 'nevzatbicerpark', latLng: LANDMARK_REAL_COORDS.nevzatbicerpark, radiusM: 56 },
-  { id: 'tralleis', latLng: LANDMARK_REAL_COORDS.tralleis, radiusM: 72 },
-  { id: 'pinarbasi', latLng: LANDMARK_REAL_COORDS.pinarbasi, radiusM: 58 },
-  { id: 'universite', latLng: LANDMARK_REAL_COORDS.universite, radiusM: 66 },
-  { id: 'forumaydin', latLng: LANDMARK_REAL_COORDS.forumaydin, radiusM: 64 },
-  { id: 'magnesia', latLng: LANDMARK_REAL_COORDS.magnesia, radiusM: 70 },
   { id: 'player_home', latLng: PLAYER_HOME_REAL_LATLNG, radiusM: 25 },
-  { id: 'library_vendor', latLng: INTERACTION_REAL_COORDS.libraryVendor, radiusM: 20 },
-  { id: 'lokma_stand', latLng: INTERACTION_REAL_COORDS.lokmaStand, radiusM: 18 },
 ];
 
 export const CUSTOM_LANDMARK_EXCLUSIONS: LandmarkExclusionZone[] = RAW_EXCLUSION_RADII.map(

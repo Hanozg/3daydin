@@ -28,7 +28,7 @@ interface NearbyInteractionBarProps {
   voiceGuideLandmark: LandmarkDef | null;
   voiceGuideLoading: boolean;
   onDiscoverNearby: () => void;
-  onInteractNpc: (npc: BuildingNpcDef) => void;
+  onInteractNpc?: (npc: BuildingNpcDef) => void;
   onEnterHome: () => void;
   onEnterAncientMuseum: (cityId?: AncientCityId) => void;
   onOpenHouseDrawer: () => void;
@@ -74,7 +74,7 @@ export function NearbyInteractionBar({
         <button
           key="nearby-npc"
           type="button"
-          onClick={() => onInteractNpc(hud.nearbyNpc!)}
+          onClick={() => onInteractNpc?.(hud.nearbyNpc!)}
           className="pointer-events-auto inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#C85A32] hover:bg-[#B44D28] border-2 border-[#FAF2E2]/80 text-[#FAF2E2] text-xs md:text-sm font-semibold shadow-lg transition-colors cursor-pointer"
         >
           <MessageCircle className="w-4 h-4 shrink-0" aria-hidden="true" />

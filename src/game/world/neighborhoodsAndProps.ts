@@ -14,16 +14,13 @@ import { SandboxManager } from '../sandboxManager';
 import {
   createSeasonalFoliageSystem,
   SeasonalFoliageSystem,
-  ShrubPlacement,
-  TreePlacement,
 } from '../seasonalFoliage';
 import {
   getBuildingPadHeight,
-  getSurfaceHeightAt,
   getTerrainHeightAt,
   getWalkableSurfaceHeightAt,
 } from '../terrain';
-import { overlapsAny, registerHousePerches } from './geometryHelpers';
+import { registerHousePerches } from './geometryHelpers';
 import { buildSummerResortModel } from './summerResortModels';
 
 export interface NeighborhoodsAndPropsResult {
@@ -239,161 +236,11 @@ export function buildNeighborhoodsAndProps(params: {
   group.add(smokeMesh);
   const smokeDummy = new THREE.Object3D();
 
-  // Seasonal Aegean Foliage clustered around real Aydın Efeler parks, avenues & landmarks
-  const canPlaceFoliage = (x: number, z: number, clearance = 3.2): boolean => {
-    if (Math.hypot(x - PLAYER_HOME_DOOR_POS[0], z - PLAYER_HOME_DOOR_POS[1]) < 9) {
-      return false;
-    }
-    for (const lm of LANDMARKS) {
-      if (lm.doorPosition) {
-        if (Math.hypot(x - lm.doorPosition[0], z - lm.doorPosition[1]) < 9) return false;
-      }
-    }
-    if (overlapsAny(x, z, clearance * 2, clearance * 2, colliders, 2.2)) return false;
-    return true;
-  };
-
-  const rawPalms: [number, number][] = [];
-  const rawBroadleaf: [number, number][] = [];
-  const rawPines: [number, number][] = [];
-  const rawShrubs: [number, number][] = [];
-
   // In MapLibre real-map mode, AydinUrbanPopulator places all trees & shrubs strictly using
   // live OSM building, road, water, and park polygons so zero foliage overlaps roads or water.
-  if (!maplibreGround) {
-    // Palms along Atatürk Kent Meydanı, Adnan Menderes Blv., Sevgi Yolu, Tekstil Park & Forum Aydın
-    const palmAnchors: Array<{ id: string; radius: number; count: number }> = [
-      { id: 'kentmeydani', radius: 42, count: 10 },
-      { id: 'saribelediye', radius: 32, count: 6 },
-      { id: 'sevgiyolu', radius: 28, count: 6 },
-      { id: 'tekstilpark', radius: 46, count: 8 },
-      { id: 'forumaydin', radius: 44, count: 8 },
-      { id: 'trengari', radius: 38, count: 6 },
-    ];
-    palmAnchors.forEach(({ id, radius, count }) => {
-      const ll = LANDMARK_REAL_COORDS[id];
-      if (!ll) return;
-      const [cx, cz] = latLngToWorldXZ(ll[0], ll[1]);
-      for (let i = 0; i < count; i++) {
-        const ang = (i * Math.PI * 2) / count + 0.35;
-        rawPalms.push([cx + Math.cos(ang) * radius, cz + Math.sin(ang) * radius]);
-      }
-    });
-
-    // Broadleaf / Olive trees around parks, Ottoman mosques, historic bazaars & Player Home
-    const broadleafAnchors: Array<{ pos: [number, number]; radius: number; count: number }> = [
-      { pos: PLAYER_HOME_POS, radius: 18, count: 5 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.nevzatbicerpark), radius: 46, count: 14 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.tekstilpark), radius: 58, count: 14 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.beycamii), radius: 28, count: 6 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.ramazanpasa), radius: 28, count: 6 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.cihanoglu), radius: 30, count: 6 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.nasuhpasa), radius: 30, count: 6 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.ortamahalle), radius: 34, count: 8 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.yagcilarici), radius: 32, count: 6 },
-      { pos: latLngToWorldXZ(...LANDMARK_REAL_COORDS.kipaavm), radius: 42, count: 6 },
-    ];
-    broadleafAnchors.forEach(({ pos: [cx, cz], radius, count }) => {
-      for (let i = 0; i < count; i++) {
-        const ang = (i * Math.PI * 2) / count + (i % 2) * 0.25;
-        const r = radius + (i % 3) * 7;
-        rawBroadleaf.push([cx + Math.cos(ang) * r, cz + Math.sin(ang) * r]);
-      }
-    });
-
-    // Aegean Stone Pines around Tralleis hillside, ADÜ Aytepe campus & Magnesia ancient road
-    const pineAnchors: Array<{ id: string; radius: number; count: number }> = [
-      { id: 'tralleis', radius: 48, count: 14 },
-      { id: 'universite', radius: 56, count: 14 },
-      { id: 'magnesia', radius: 52, count: 12 },
-      { id: 'nevzatbicerpark', radius: 60, count: 8 },
-    ];
-    pineAnchors.forEach(({ id, radius, count }) => {
-      const ll = LANDMARK_REAL_COORDS[id];
-      if (!ll) return;
-      const [cx, cz] = latLngToWorldXZ(ll[0], ll[1]);
-      for (let i = 0; i < count; i++) {
-        const ang = (i * Math.PI * 2) / count + 0.18;
-        const r = radius + (i % 3) * 10;
-        rawPines.push([cx + Math.cos(ang) * r, cz + Math.sin(ang) * r]);
-      }
-    });
-
-    // Cozy shrubs flanking Kent Meydanı, Nevzat Biçer Parkı & Tekstil Park
-    ['kentmeydani', 'nevzatbicerpark', 'tekstilpark', 'sevgiyolu'].forEach((id) => {
-      const ll = LANDMARK_REAL_COORDS[id];
-      if (!ll) return;
-      const [cx, cz] = latLngToWorldXZ(ll[0], ll[1]);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i * Math.PI * 2) / 6 + 0.5;
-        rawShrubs.push([cx + Math.cos(ang) * 34, cz + Math.sin(ang) * 34]);
-      }
-    });
-  }
-
-  const treeScaleBase = maplibreGround ? ACTOR_GEO_SCALE : 1;
-
-  const palmSpots: TreePlacement[] = rawPalms
-    .filter(([x, z]) => canPlaceFoliage(x, z, 2.2))
-    .map(([x, z], i) => ({
-      x,
-      z,
-      rotY: (i * 1.1) % (Math.PI * 2),
-      scale: (0.92 + ((i * 19) % 24) * 0.01) * treeScaleBase,
-      heightScale: 1,
-      variant: i,
-    }));
-
-  const broadleafSpots: TreePlacement[] = rawBroadleaf
-    .filter(([x, z]) => canPlaceFoliage(x, z, 2.8))
-    .map(([x, z], i) => ({
-      x,
-      z,
-      rotY: (i * 0.9) % (Math.PI * 2),
-      scale: (0.88 + ((i * 23) % 30) * 0.01) * treeScaleBase,
-      heightScale: 0.96 + (i % 3) * 0.08,
-      variant: i,
-    }));
-
-  const pineSpots: TreePlacement[] = rawPines
-    .filter(([x, z]) => canPlaceFoliage(x, z, 2.6))
-    .map(([x, z], i) => ({
-      x,
-      z,
-      rotY: (i * 1.37) % (Math.PI * 2),
-      scale: (0.94 + (i % 4) * 0.11) * treeScaleBase,
-      heightScale: 0.98 + (i % 3) * 0.1,
-      variant: i,
-    }));
-
-  const shrubSpots: ShrubPlacement[] = rawShrubs
-    .filter(([x, z]) => canPlaceFoliage(x, z, 1.5))
-    .map(([x, z], i) => ({
-      x,
-      z,
-      rotY: i * 0.8,
-      scale: (0.85 + (i % 4) * 0.14) * treeScaleBase,
-      variant: i,
-    }));
-
-  const foliage = createSeasonalFoliageSystem(
-    broadleafSpots,
-    pineSpots,
-    palmSpots,
-    shrubSpots
-  );
+  // Keep an empty SeasonalFoliageSystem attached so Sandbox custom tree spawning continues to work.
+  const foliage = createSeasonalFoliageSystem([], [], [], []);
   group.add(foliage.group);
-
-  broadleafSpots.forEach((t, idx) => {
-    const ty = getSurfaceHeightAt(t.x, t.z) + 3.9 * t.heightScale * t.scale;
-    perches.addStaticSegment(
-      `tree_${idx}`,
-      new THREE.Vector3(t.x - 1.5, ty, t.z),
-      new THREE.Vector3(t.x + 1.5, ty, t.z),
-      0.3,
-      'foliage'
-    );
-  });
 
   // Sparrow collectible bread crumbs near real Aydın landmarks
   LANDMARKS.forEach((lm) => {

@@ -16,14 +16,11 @@ import {
   TIME_MOODS,
   TIME_PHASE_ANCHORS,
 } from '../data/efelerData';
-import { BUILDING_NPCS } from '../data/npcData';
 import { audioEngine } from '../game/audioEngine';
 import { buildEfelerCity } from '../game/cityBuilder';
 import {
   CityAvatarRig,
-  CompanionWalkerRig,
   createCityAvatarRig,
-  createCompanionWalkerRig,
 } from '../game/cityNpcs';
 import {
   ACTOR_GEO_SCALE,
@@ -69,7 +66,6 @@ import { createProceduralTextures, ProceduralTextureSet } from '../game/textures
 import { createVehicleModel, VehicleRig } from '../game/vehicles';
 import {
   AvatarConfig,
-  BuildingNpcDef,
   CameraPreset,
   ErrandDef,
   ExplorationMode,
@@ -77,7 +73,6 @@ import {
   HeldTreatType,
   HouseExteriorConfig,
   LandmarkDef,
-  NearbyStreetInteraction,
   PlayerHudSnapshot,
   SandboxCustomHouseSpec,
   SandboxHudState,
@@ -86,7 +81,6 @@ import {
   SandboxToolMode,
   SandboxTreeKind,
   SeasonType,
-  StreetInteractionType,
   TimeOfDay,
   VehicleConfig,
   WeatherType,
@@ -131,7 +125,6 @@ export interface EfelerCanvasHandle {
   triggerChirp: () => void;
   setTouchInput: (next: Partial<TouchDriveInput>) => void;
   adjustZoom: (delta: number) => void;
-  startCompanionWalk: (npc: BuildingNpcDef, treat: HeldTreatType) => void;
   giveTreat: (treat: HeldTreatType) => void;
   sandboxSetToolMode: (mode: SandboxToolMode) => void;
   sandboxSelectBuilding: (id: string | null) => void;
@@ -192,9 +185,6 @@ interface EfelerCanvasProps {
   onDiscoverLandmark: (landmark: LandmarkDef) => void;
   onErrandAction: (landmarkId: string) => void;
   onInspectSignpost: () => void;
-  onStreetEvent: (type: StreetInteractionType) => void;
-  onInteractNpc: (npc: BuildingNpcDef) => void;
-  onWalkChatMessage: (msg: string) => void;
   onAutoTimeSync?: (nextTod: TimeOfDay) => void;
   onAutoWeatherSync?: (nextWeather: WeatherType) => void;
   onCollectCrumb?: (amount: number) => void;
@@ -204,7 +194,6 @@ interface EfelerCanvasProps {
 const CUSTOM_LAYER_ID = 'efeler-3d-landmarks';
 
 const _lookCurrent = new THREE.Vector3();
-const _projVec = new THREE.Vector3();
 const _pointerVec = new THREE.Vector2();
 const _chaseTarget = new THREE.Vector3();
 const _sbGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -231,7 +220,6 @@ interface ThreeCustomLayerRuntime {
   shadowTexel: number;
   vehicleRig: VehicleRig;
   cityAvatarRig: CityAvatarRig;
-  companionRig: CompanionWalkerRig;
   sparrowMesh: SparrowMesh;
   sparrowFx: SparrowFX;
   sparrowController: SparrowController;
@@ -272,9 +260,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       onDiscoverLandmark,
       onErrandAction,
       onInspectSignpost,
-      onStreetEvent,
-      onInteractNpc,
-      onWalkChatMessage,
       onAutoTimeSync,
       onAutoWeatherSync,
       onCollectCrumb,
@@ -308,9 +293,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       onDiscoverLandmark,
       onErrandAction,
       onInspectSignpost,
-      onStreetEvent,
-      onInteractNpc,
-      onWalkChatMessage,
       onAutoTimeSync,
       onAutoWeatherSync,
       onCollectCrumb,
@@ -340,9 +322,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       onDiscoverLandmark,
       onErrandAction,
       onInspectSignpost,
-      onStreetEvent,
-      onInteractNpc,
-      onWalkChatMessage,
       onAutoTimeSync,
       onAutoWeatherSync,
       onCollectCrumb,
@@ -416,20 +395,11 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       updateAvatarConfigRequested: false,
       rebuildHomeRequested: false,
       nearbyLandmark: null as LandmarkDef | null,
-      nearbyNpc: null as BuildingNpcDef | null,
       nearAncientSignpost: false,
       nearPlayerHome: false,
-      nearbyStreetInteraction: null as NearbyStreetInteraction | null,
       heldTreat: 'none' as HeldTreatType,
       treatTimer: 0,
       treatDirty: false,
-      companionNpc: null as BuildingNpcDef | null,
-      companionTimer: 0,
-      companionChatAccum: 0,
-      companionChatIdx: 0,
-      companionX: startX,
-      companionZ: startZ,
-      companionDirty: false,
       zeybekTimer: 0,
       zeybekElapsed: 0,
       lastZeybekDipBar: -1,
@@ -451,40 +421,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       resetAt: (x: number, z: number, yaw: number) => void;
     } | null>(null);
 
-    const streetTriggersRef = useRef<{
-      triggerMusicians: () => void;
-      triggerLokma: () => void;
-      triggerVendor: () => void;
-      triggerGuitarBand: () => void;
-    } | null>(null);
-
     const performDiscover = () => {
-      const streetInt = simRef.current.nearbyStreetInteraction;
-      if (streetInt && streetTriggersRef.current) {
-        if (streetInt.type === 'musicians') {
-          streetTriggersRef.current.triggerMusicians();
-          return;
-        }
-        if (streetInt.type === 'lokma') {
-          streetTriggersRef.current.triggerLokma();
-          return;
-        }
-        if (streetInt.type === 'vendor') {
-          streetTriggersRef.current.triggerVendor();
-          return;
-        }
-        if (streetInt.type === 'guitar_band') {
-          streetTriggersRef.current.triggerGuitarBand();
-          return;
-        }
-      }
-
-      if (simRef.current.nearbyNpc) {
-        audioEngine.playDiscoveryChime();
-        callbacksRef.current.onInteractNpc(simRef.current.nearbyNpc);
-        return;
-      }
-
       if (simRef.current.nearPlayerHome) {
         audioEngine.updateEngineSound(0, vehicleConfigRef.current.type, false);
         audioEngine.playDiscoveryChime();
@@ -524,10 +461,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         simRef.current.heading = heading;
         simRef.current.speed = 0;
         sparrowActionsRef.current?.resetAt(x, z, heading + Math.PI);
-        if (simRef.current.companionNpc) {
-          simRef.current.companionX = x + Math.cos(heading) * 2.2;
-          simRef.current.companionZ = z - Math.sin(heading) * 2.2;
-        }
       },
       triggerDiscoverNearby: () => {
         performDiscover();
@@ -563,19 +496,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           0.55,
           2.4
         );
-      },
-      startCompanionWalk: (npc: BuildingNpcDef, treat: HeldTreatType) => {
-        const s = simRef.current;
-        s.companionNpc = npc;
-        s.companionTimer = 30;
-        s.companionChatAccum = 3.5;
-        s.companionChatIdx = 0;
-        s.companionX = s.x + Math.cos(s.heading) * 2.3;
-        s.companionZ = s.z - Math.sin(s.heading) * 2.3;
-        s.companionDirty = true;
-        s.heldTreat = treat;
-        s.treatTimer = 34;
-        s.treatDirty = true;
       },
       giveTreat: (treat: HeldTreatType) => {
         const s = simRef.current;
@@ -770,8 +690,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       let rt: ThreeCustomLayerRuntime | null = null;
       let disposed = false;
       let frameId = 0;
-      let lastLokmaTime = -20;
-      let prevVendorBubble = false;
 
       const emitSandboxState = () => {
         if (!rt) return;
@@ -872,10 +790,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         cityAvatarRig.root.visible = explorationModeRef.current === 'walk';
         scene.add(cityAvatarRig.root);
 
-        const companionRig = createCompanionWalkerRig();
-        companionRig.root.scale.setScalar(ACTOR_GEO_SCALE);
-        scene.add(companionRig.root);
-
         const sparrowMesh = new SparrowMesh(1.32 * ACTOR_GEO_SCALE);
         sparrowMesh.root.visible = explorationModeRef.current === 'sparrow';
         scene.add(sparrowMesh.root);
@@ -920,42 +834,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           resetAt: (x: number, z: number, yaw: number) => {
             sparrowController.resetAt(x, z, yaw);
             sparrowChaseCam.snapTo(sparrowController.position, sparrowController.yaw);
-          },
-        };
-
-        streetTriggersRef.current = {
-          triggerMusicians: () => {
-            city.musicians.triggerZeybek();
-            audioEngine.playZeybekDance(11.5);
-            const s = simRef.current;
-            s.zeybekTimer = 11.5;
-            s.zeybekElapsed = 0;
-            s.lastZeybekDipBar = -2;
-            s.speed = 0;
-            const dxM = city.musicians.center[0] - s.x;
-            const dzM = city.musicians.center[1] - s.z;
-            if (Math.hypot(dxM, dzM) > 0.25) {
-              s.heading = Math.atan2(-dxM, -dzM);
-            }
-            callbacksRef.current.onStreetEvent('musicians');
-          },
-          triggerLokma: () => {
-            const now = performance.now() / 1000;
-            if (now - lastLokmaTime < 5) return;
-            lastLokmaTime = now;
-            city.lokmaStand.triggerServeEffect();
-            audioEngine.playLokmaGain();
-            callbacksRef.current.onStreetEvent('lokma');
-          },
-          triggerVendor: () => {
-            city.libraryVendor.triggerBubble();
-            audioEngine.playVendorCallout();
-            callbacksRef.current.onStreetEvent('vendor');
-          },
-          triggerGuitarBand: () => {
-            city.parkGuitarBand.triggerJam();
-            audioEngine.playParkGuitarJam(12.0);
-            callbacksRef.current.onStreetEvent('guitar_band');
           },
         };
 
@@ -1142,7 +1020,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           shadowTexel,
           vehicleRig,
           cityAvatarRig,
-          companionRig,
           sparrowMesh,
           sparrowFx,
           sparrowController,
@@ -1673,26 +1550,9 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       const onPointerClick = (e: MouseEvent) => {
         if (phaseRef.current !== 'playing' || sandboxModeRef.current || !rt) return;
         if (pointerDragDist > 8) return;
+        if (rt.city.interactiveClickables.length === 0) return;
         if (!updatePointerAndRay(e.clientX, e.clientY)) return;
-        const hits = raycaster.intersectObjects(rt.city.interactiveClickables, false);
-        if (hits.length > 0) {
-          const ud = hits[0].object.userData;
-          if (ud.npcId) {
-            const npc = BUILDING_NPCS.find((n) => n.id === ud.npcId);
-            if (npc) {
-              audioEngine.playDiscoveryChime();
-              callbacksRef.current.onInteractNpc(npc);
-              return;
-            }
-          }
-          if (streetTriggersRef.current) {
-            const type = ud.interactionType as StreetInteractionType;
-            if (type === 'musicians') streetTriggersRef.current.triggerMusicians();
-            else if (type === 'lokma') streetTriggersRef.current.triggerLokma();
-            else if (type === 'vendor') streetTriggersRef.current.triggerVendor();
-            else if (type === 'guitar_band') streetTriggersRef.current.triggerGuitarBand();
-          }
-        }
+        raycaster.intersectObjects(rt.city.interactiveClickables, false);
       };
 
       canvasEl.addEventListener('contextmenu', onContextMenu);
@@ -1914,7 +1774,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           rimLight,
           shadowTexel,
           cityAvatarRig,
-          companionRig,
           sparrowMesh,
           sparrowFx,
           sparrowController,
@@ -1971,14 +1830,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           });
 
         city.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.figTree.update(
-          dt,
-          coinsRef.current,
-          elapsed,
-          seasonRef.current,
-          frostFactor,
-          windStrength
-        );
         city.updateAtmosphere(dt, elapsed, {
           season: seasonRef.current,
           frostFactor,
@@ -2045,33 +1896,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             });
           }
         }
-        city.pedestrians.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.trafficLights.update(elapsed);
-        city.musicians.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.libraryVendor.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.lokmaStand.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.parkGuitarBand.update(dt, elapsed, _lookCurrent.x, _lookCurrent.z);
-        city.buildingNpcs.update(
-          dt,
-          elapsed,
-          _lookCurrent.x,
-          _lookCurrent.z,
-          activeErrandRef.current?.id ?? null,
-          completedErrandIdsRef.current
-        );
-
-        const bubbleNow = city.libraryVendor.isBubbleVisible();
-        if (bubbleNow && !prevVendorBubble && phaseRef.current === 'playing') {
-          if (
-            Math.hypot(
-              simRef.current.x - city.libraryVendor.vendorPos[0],
-              simRef.current.z - city.libraryVendor.vendorPos[1]
-            ) < 85
-          ) {
-            audioEngine.playVendorCallout();
-          }
-        }
-        prevVendorBubble = bubbleNow;
 
         const sim = simRef.current;
         const vType = vehicleConfigRef.current.type;
@@ -2138,11 +1962,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         if (sim.zeybekTimer > 0) {
           sim.zeybekTimer = Math.max(0, sim.zeybekTimer - dt);
           sim.zeybekElapsed += dt;
-          const distMus = Math.hypot(
-            sim.x - city.musicians.center[0],
-            sim.z - city.musicians.center[1]
-          );
-          if (Math.abs(sim.speed) > 3.5 || distMus > 40) {
+          if (Math.abs(sim.speed) > 3.5) {
             sim.zeybekTimer = 0;
           }
         }
@@ -2210,7 +2030,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         } else if (isSparrow) {
           rt.vehicleRig.root.visible = false;
           cityAvatarRig.root.visible = false;
-          companionRig.root.visible = false;
           sparrowMesh.root.visible = !isFirstPerson;
           audioEngine.updateEngineSound(0, vType, false);
 
@@ -2525,76 +2344,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           }
         }
 
-        // Companion walker
-        if (sim.companionDirty && sim.companionNpc) {
-          sim.companionDirty = false;
-          companionRig.configure(
-            sim.companionNpc,
-            sim.heldTreat !== 'none' ? sim.heldTreat : 'icecream'
-          );
-        }
-        if (sim.companionNpc && isWalking) {
-          sim.companionTimer -= dt;
-          companionRig.root.visible = true;
-          const targetCX =
-            sim.x + Math.cos(sim.heading) * 2.4 + Math.sin(sim.heading) * 0.3;
-          const targetCZ =
-            sim.z - Math.sin(sim.heading) * 2.4 + Math.cos(sim.heading) * 0.3;
-          const stepX = THREE.MathUtils.damp(sim.companionX, targetCX, 5.5, dt);
-          const stepZ = THREE.MathUtils.damp(sim.companionZ, targetCZ, 5.5, dt);
-          const compRadius = 0.5 * ACTOR_GEO_SCALE;
-          const [boxCX, boxCZ] = resolveCollision(stepX, stepZ, compRadius, city.colliders);
-          const compBldgCol = rt.dynamicBuildings.resolveActorCollision(
-            sim.companionX,
-            sim.companionZ,
-            boxCX,
-            boxCZ,
-            compRadius
-          );
-          const [resCX, resCZ] = compBldgCol.collided
-            ? resolveCollision(compBldgCol.x, compBldgCol.z, compRadius, city.colliders)
-            : [compBldgCol.x, compBldgCol.z];
-          const compSpeed =
-            Math.hypot(resCX - sim.companionX, resCZ - sim.companionZ) / Math.max(0.001, dt);
-          sim.companionX = resCX;
-          sim.companionZ = resCZ;
-          companionRig.root.position.set(resCX, getWalkableSurfaceHeightAt(resCX, resCZ), resCZ);
-          companionRig.root.rotation.y = sim.heading;
-          if (sim.zeybekTimer > 0 && Math.abs(sim.speed) < 1.2) {
-            companionRig.updateZeybek(dt, elapsed, sim.zeybekElapsed);
-          } else {
-            companionRig.updateWalk(compSpeed / ACTOR_GEO_SCALE, dt, elapsed);
-          }
-
-          if (phaseRef.current === 'playing') {
-            sim.companionChatAccum -= dt;
-            if (sim.companionChatAccum <= 0) {
-              sim.companionChatAccum = 8.5;
-              const lines = sim.companionNpc.walkChatLines || [
-                'Efeler sokaklarında birlikte yürümek çok keyifli!',
-              ];
-              const line = lines[sim.companionChatIdx % lines.length];
-              sim.companionChatIdx += 1;
-              callbacksRef.current.onWalkChatMessage(`${sim.companionNpc.name}: “${line}”`);
-            }
-          }
-
-          if (sim.companionTimer <= 0) {
-            const doneName = sim.companionNpc.name;
-            sim.companionNpc = null;
-            companionRig.root.visible = false;
-            callbacksRef.current.onWalkChatMessage(
-              `${doneName} ile keyifli bulvar yürüyüşünüz tamamlandı!`
-            );
-          }
-        } else {
-          if (!isWalking && sim.companionNpc) {
-            sim.companionNpc = null;
-            sim.companionTimer = 0;
-          }
-          companionRig.root.visible = false;
-        }
-
         dustSystem.update(
           dt,
           !isWalking && !isSparrow && Math.abs(sim.speed) > 8.5 && phaseRef.current === 'playing',
@@ -2660,62 +2409,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           }
         }
         sim.nearbyLandmark = closestLm;
-
-        let closestNpc: BuildingNpcDef | null = null;
-        let closestNpcDist = 13.5;
-        for (const npc of BUILDING_NPCS) {
-          const nd = Math.hypot(sim.x - npc.position[0], sim.z - npc.position[1]);
-          if (nd < closestNpcDist) {
-            closestNpcDist = nd;
-            closestNpc = npc;
-          }
-        }
-        sim.nearbyNpc = closestNpc;
-
-        let streetInt: NearbyStreetInteraction | null = null;
-        const dMusicians = Math.hypot(
-          sim.x - city.musicians.center[0],
-          sim.z - city.musicians.center[1]
-        );
-        const dLokma = Math.hypot(
-          sim.x - city.lokmaStand.pos[0],
-          sim.z - city.lokmaStand.pos[1]
-        );
-        const dVendor = Math.hypot(
-          sim.x - city.libraryVendor.vendorPos[0],
-          sim.z - city.libraryVendor.vendorPos[1]
-        );
-        const dGuitarBand = Math.hypot(
-          sim.x - city.parkGuitarBand.center[0],
-          sim.z - city.parkGuitarBand.center[1]
-        );
-
-        if (dMusicians < 17) {
-          streetInt = {
-            type: 'musicians',
-            label: city.musicians.isDancing()
-              ? 'Efeler Zeybek Oynuyor!'
-              : 'Sokak Müzisyenleri — Zeybek Çaldır (Tıkla veya E)',
-          };
-        } else if (dLokma < 14) {
-          streetInt = {
-            type: 'lokma',
-            label: 'Bey Camii Önü Hayır Lokması — +1 Lokma Gücü Al (Tıkla veya E)',
-          };
-        } else if (dVendor < 13) {
-          streetInt = {
-            type: 'vendor',
-            label: 'Kütüphane Önü Mendil & Lif Satıcısıyla Konuş (Tıkla veya E)',
-          };
-        } else if (dGuitarBand < 17) {
-          streetInt = {
-            type: 'guitar_band',
-            label: city.parkGuitarBand.isPlaying()
-              ? 'Gençler Parkta Akustik Gitar Çalıyor!'
-              : 'Nevzat Biçer Parkı Gençleri — Akustik Gitar Dinle (Tıkla veya E)',
-          };
-        }
-        sim.nearbyStreetInteraction = streetInt;
 
         let nearSign = false;
         for (const [sx, sz] of ANCIENT_SIGNPOST_POSITIONS) {
@@ -2860,7 +2553,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
 
         // Throttled HUD snapshot update
         hudAccum += dt;
-        const hudInterval = city.libraryVendor.isBubbleVisible() ? 0.085 : 0.18;
+        const hudInterval = 0.18;
         if (hudAccum >= hudInterval) {
           hudAccum = 0;
           const loc = resolveLocationLabels(sim.x, sim.z);
@@ -2883,19 +2576,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             }
           }
 
-          let vendorBubble: PlayerHudSnapshot['vendorBubble'] = null;
-          if (city.libraryVendor.isBubbleVisible() && container && rt.hasRenderedMatrix) {
-            _projVec.copy(city.libraryVendor.headWorldPos).applyMatrix4(_totalMvp);
-            if (_projVec.z < 1 && Math.abs(_projVec.x) <= 1.05 && Math.abs(_projVec.y) <= 1.05) {
-              vendorBubble = {
-                x: Math.round(((_projVec.x + 1) / 2) * container.clientWidth),
-                y: Math.round((-((_projVec.y - 1) / 2)) * container.clientHeight),
-                visible: true,
-                text: 'Mendil yara bandı ıslak mendil lif ister misiniz ? buyrunnn',
-              };
-            }
-          }
-
           const displayKmh = isWalking
             ? Math.round(Math.abs(sim.speed) * 0.65)
             : Math.round(Math.abs(sim.speed) * 2.1);
@@ -2905,16 +2585,16 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             currentDistrict: loc.district,
             currentStreet: loc.street,
             nearbyLandmark: closestLm,
-            nearbyNpc: closestNpc,
+            nearbyNpc: null,
             nearAncientSignpost: nearSign,
             nearPlayerHome: sim.nearPlayerHome,
-            nearbyStreetInteraction: streetInt,
-            vendorBubble,
+            nearbyStreetInteraction: null,
+            vendorBubble: null,
             distanceToActiveErrand: distToErrand,
             playerPos: [sim.x, sim.z],
             playerLatLng: [geo.lat, geo.lng],
             headingRad: sim.heading,
-            companionName: sim.companionNpc ? sim.companionNpc.name : null,
+            companionName: null,
             heldTreat: sim.heldTreat,
             solarClock: getSolarClockLabel(atmosState.solarPhase),
             sparrowState: isSparrow ? sparrowController.mode : undefined,
@@ -2983,7 +2663,6 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           rt.sparrowFx.dispose();
           rt.vehicleRig.dispose();
           rt.cityAvatarRig.dispose();
-          rt.companionRig.dispose();
           rt.dustSystem.dispose();
           rt.weatherSystem.dispose();
           rt.city.dispose();
