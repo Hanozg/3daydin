@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Download,
   Grid,
   Home,
   Layers,
@@ -268,6 +269,7 @@ interface SandboxOverlayProps {
   onResetAll: () => void;
   onUndo: () => void;
   onToggleGridSnap: () => void;
+  onExportLayout: () => void;
   onAdjustZoom: (delta: number) => void;
 }
 
@@ -276,6 +278,7 @@ const CATEGORY_LABELS: Record<SandboxBuildingCategory, string> = {
   landmark: 'Tarihi & Önemli Yapı',
   custom_house: 'Eklenen Model',
   house: 'Mahalle Evi',
+  map_building: 'Harita Binası',
 };
 
 export function SandboxOverlay({
@@ -313,6 +316,7 @@ export function SandboxOverlay({
   onResetAll,
   onUndo,
   onToggleGridSnap,
+  onExportLayout,
   onAdjustZoom,
 }: SandboxOverlayProps) {
   const [dockCollapsed, setDockCollapsed] = useState(false);
@@ -322,6 +326,7 @@ export function SandboxOverlay({
   const [libraryTab, setLibraryTab] = useState<'resort' | 'houses'>('resort');
   const [listFilter, setListFilter] = useState<'all' | 'landmarks' | 'houses'>('landmarks');
   const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState(false);
 
   const toolMode: SandboxToolMode = state?.toolMode ?? 'buildings';
   const selectedBuilding = state?.selectedBuilding ?? null;
@@ -331,6 +336,7 @@ export function SandboxOverlay({
 
   const movedCount = state?.movedCount ?? 0;
   const customCount = state?.customCount ?? 0;
+  const mapDeletedCount = state?.mapDeletedCount ?? 0;
   const editedTreeCount = state?.editedTreeCount ?? 0;
   const customTreeCount = state?.customTreeCount ?? 0;
   const deletedTreeCount = state?.deletedTreeCount ?? 0;
@@ -340,7 +346,11 @@ export function SandboxOverlay({
   const totalTreeEdits = editedTreeCount + customTreeCount + deletedTreeCount;
   const totalRoadEdits = editedRoadCount + customRoadCount;
   const hasAnyEdits =
-    movedCount > 0 || customCount > 0 || totalTreeEdits > 0 || totalRoadEdits > 0;
+    movedCount > 0 ||
+    customCount > 0 ||
+    mapDeletedCount > 0 ||
+    totalTreeEdits > 0 ||
+    totalRoadEdits > 0;
 
   const gridSnap = state?.gridSnap ?? false;
   const autoRoundCorners = state?.autoRoundCorners ?? true;
@@ -438,7 +448,7 @@ export function SandboxOverlay({
 
           {/* Compact Edit Summary Chip (Desktop) */}
           <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F7EEDC]/94 border border-[#B99464] text-[11px] text-[#5B432F] font-medium shadow-sm whitespace-nowrap">
-            <span className="font-mono-num">{movedCount + customCount} bina</span>
+            <span className="font-mono-num">{movedCount + customCount + mapDeletedCount} bina</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-num">{totalTreeEdits} ağaç</span>
             <span aria-hidden="true">·</span>
@@ -1084,7 +1094,7 @@ export function SandboxOverlay({
             {toolMode === 'buildings' && selectedBuilding && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#F7EEDC]/97 border-2 border-[#B99464] text-[#3A2618] shadow-lg">
                 <div className="pr-2 mr-0.5 border-r border-[#B99464]/45 min-w-0">
-                  <div className="text-xs font-display font-bold truncate max-w-[180px] sm:max-w-[220px]">
+                  <div className="text-xs font-display font-bold truncate max-w-[180px] sm:max-w-[240px]">
                     {selectedBuilding.label}
                   </div>
                   <div className="text-[10px] text-[#6B5038] font-mono-num">
@@ -1092,24 +1102,50 @@ export function SandboxOverlay({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onRotateSelected(-Math.PI / 4)}
-                  title="Sola 45° Döndür (Shift+R)"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
-                  <span>-45°</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRotateSelected(Math.PI / 4)}
-                  title="Sağa 45° Döndür (R)"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  <RotateCw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
-                  <span>+45°</span>
-                </button>
+                {selectedBuilding.category === 'map_building' ||
+                selectedBuilding.category === 'landmark' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onRotateSelected(-Math.PI / 12)}
+                      title="Sola 15° Döndür (Shift+R)"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                      <span>-15°</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRotateSelected(Math.PI / 12)}
+                      title="Sağa 15° Döndür (R)"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <RotateCw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                      <span>+15°</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onRotateSelected(-Math.PI / 4)}
+                      title="Sola 45° Döndür (Shift+R)"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                      <span>-45°</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRotateSelected(Math.PI / 4)}
+                      title="Sağa 45° Döndür (R)"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <RotateCw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                      <span>+45°</span>
+                    </button>
+                  </>
+                )}
 
                 <div className="hidden sm:inline-flex items-center gap-0.5 px-1 py-0.5 rounded-xl bg-[#EFE0C3] border border-[#B99464]/50">
                   <button
@@ -1146,7 +1182,29 @@ export function SandboxOverlay({
                   </button>
                 </div>
 
-                {selectedBuilding.isCustom ? (
+                {selectedBuilding.category === 'map_building' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={onResetSelected}
+                      disabled={!selectedBuilding.isMoved}
+                      title="Seçili Binayı Orijinal Yerine Al"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#EFE0C3] hover:bg-[#E2D0AF] disabled:opacity-45 border border-[#B99464]/60 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                      <span>Eski Yeri</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onDeleteSelected}
+                      title="Seçili Harita Binasını Sil (Delete / Backspace)"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#B83B24] hover:bg-[#9E311D] text-[#FAF2E2] text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Sil</span>
+                    </button>
+                  </>
+                ) : selectedBuilding.isCustom ? (
                   <button
                     type="button"
                     onClick={onDeleteSelected}
@@ -1526,6 +1584,28 @@ export function SandboxOverlay({
 
               <button
                 type="button"
+                onClick={() => {
+                  onExportLayout();
+                  setExportFeedback(true);
+                  window.setTimeout(() => setExportFeedback(false), 2200);
+                }}
+                title="Silinen ve taşınan binaları JSON olarak kopyala ve indir"
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  exportFeedback
+                    ? 'bg-[#5D8A48] text-[#FAF2E2] border-[#5D8A48]'
+                    : 'bg-[#EFE0C3] hover:bg-[#E2D0AF] border-[#B99464]/55 text-[#3A2618]'
+                }`}
+              >
+                {exportFeedback ? (
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-[#8F5624]" aria-hidden="true" />
+                )}
+                <span>{exportFeedback ? 'JSON İndirildi & Kopyalandı' : 'Düzeni Dışa Aktar'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setDockCollapsed(true)}
                 aria-label="Kontrolleri Gizle"
                 title="Gizle"
@@ -1541,7 +1621,9 @@ export function SandboxOverlay({
                 <>
                   <span>Binaya Tıkla & Sürükle: Taşı</span>
                   <span aria-hidden="true">·</span>
-                  <span>R: 45° Döndür</span>
+                  <span>R: Döndür</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Delete / Backspace: Sil</span>
                   <span aria-hidden="true">·</span>
                   <span>Boşluğa Sürükle / WASD: Kamera</span>
                   <span aria-hidden="true">·</span>

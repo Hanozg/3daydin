@@ -82,6 +82,7 @@ interface SandboxBuildingRecord {
   ringMesh?: THREE.Mesh;
   ringLocalOffset?: [number, number];
   customSpec?: SandboxCustomHouseSpec;
+  onTransform?: (x: number, z: number, rotY: number) => void;
 }
 
 interface RoadStateSnapshot {
@@ -143,6 +144,7 @@ export interface RegisterMovableBuildingInput {
   footprintD?: number;
   hitProxyHeight?: number;
   customSpec?: SandboxCustomHouseSpec;
+  onTransform?: (x: number, z: number, rotY: number) => void;
 }
 
 export interface SandboxManager {
@@ -160,6 +162,9 @@ export interface SandboxManager {
   bindRoadNetwork: (roadNet: RoadNetworkHandle) => void;
   rebindBuildingGroup: (id: string, nextGroup: THREE.Group) => void;
   getBuildingTransform: (id: string) => { x: number; z: number; rotY: number } | null;
+  isBuildingMoved: (id: string) => boolean;
+  updateBuildingDefaultTransform: (id: string, x: number, z: number, rotY: number) => void;
+  exportBuildingEntries: () => SandboxPlacementEntry[];
   getLandmarkPosition: (landmarkId: string) => [number, number] | null;
   hydrateFromStorage: () => void;
   saveToStorage: () => void;
@@ -762,13 +767,13 @@ export function createSandboxManager(
     if (!_tmpBox3.isEmpty()) {
       _tmpBox3.getSize(_tmpSize);
       _tmpBox3.getCenter(_tmpCenter);
-      w = Math.max(fallbackW, Math.min(46, _tmpSize.x));
-      d = Math.max(fallbackD, Math.min(46, _tmpSize.z));
+      w = Math.max(fallbackW, Math.min(64, _tmpSize.x));
+      d = Math.max(fallbackD, Math.min(64, _tmpSize.z));
       if (overrideH !== undefined) {
         h = overrideH;
         localCenterY = Math.max(0.22, overrideH * 0.5);
       } else {
-        h = Math.max(3.6, Math.min(28, _tmpSize.y));
+        h = Math.max(3.6, Math.min(30, _tmpSize.y));
         localCenterY = Math.max(1.8, _tmpCenter.y - group.position.y);
       }
     }
@@ -838,6 +843,8 @@ export function createSandboxManager(
       const rz = clampedZ + rzOff;
       rec.ringMesh.position.set(rx, getWalkableSurfaceHeightAt(rx, rz) + 0.08, rz);
     }
+
+    rec.onTransform?.(clampedX, clampedZ, normRot);
   };
 
   const syncAllGizmos = () => {
@@ -855,8 +862,9 @@ export function createSandboxManager(
       const sel = selectedId ? records.get(selectedId) : undefined;
       if (sel) {
         const gy = sel.group.position.y;
+        const gizmoLift = sel.category === 'landmark' ? 0.24 : 0.04;
         selectionGizmo.root.visible = true;
-        selectionGizmo.root.position.set(sel.x, gy + 0.04, sel.z);
+        selectionGizmo.root.position.set(sel.x, gy + gizmoLift, sel.z);
         selectionGizmo.root.rotation.y = sel.rotY;
         selectionGizmo.setSize(sel.footprintW, sel.footprintD);
         if (isDragging) {
@@ -871,8 +879,9 @@ export function createSandboxManager(
       const hov = hoveredId && hoveredId !== selectedId ? records.get(hoveredId) : undefined;
       if (hov && !isDragging) {
         const gy = hov.group.position.y;
+        const gizmoLift = hov.category === 'landmark' ? 0.23 : 0.03;
         hoverGizmo.root.visible = true;
-        hoverGizmo.root.position.set(hov.x, gy + 0.03, hov.z);
+        hoverGizmo.root.position.set(hov.x, gy + gizmoLift, hov.z);
         hoverGizmo.root.rotation.y = hov.rotY;
         hoverGizmo.setSize(hov.footprintW, hov.footprintD);
       } else {
@@ -1004,12 +1013,13 @@ export function createSandboxManager(
       x: input.x,
       z: input.z,
       rotY: normalizeAngle(rotY),
-      footprintW: Math.min(36, maxSpanX),
-      footprintD: Math.min(36, maxSpanZ),
+      footprintW: Math.min(60, maxSpanX),
+      footprintD: Math.min(60, maxSpanZ),
       colliderMetas,
       ringMesh: input.ringMesh,
       ringLocalOffset,
       customSpec: input.customSpec,
+      onTransform: input.onTransform,
     };
 
     records.set(input.id, record);
@@ -1384,6 +1394,7 @@ export function createSandboxManager(
       landmark: 1,
       custom_house: 2,
       house: 3,
+      map_building: 4,
     };
     buildings.sort((a, b) => {
       if (catRank[a.category] !== catRank[b.category]) {
@@ -1510,6 +1521,23 @@ export function createSandboxManager(
       if (!rec) return null;
       return { x: rec.x, z: rec.z, rotY: rec.rotY };
     },
+    isBuildingMoved(id) {
+      const rec = records.get(id);
+      return rec ? isRecordMoved(rec) : false;
+    },
+    updateBuildingDefaultTransform(id, x, z, rotY) {
+      const rec = records.get(id);
+      if (!rec) return;
+      const wasMoved = isRecordMoved(rec);
+      rec.defaultX = x;
+      rec.defaultZ = z;
+      rec.defaultRotY = normalizeAngle(rotY);
+      if (!wasMoved) {
+        applyTransform(rec, x, z, rotY, 0);
+        syncAllGizmos();
+      }
+    },
+    exportBuildingEntries,
     getLandmarkPosition(landmarkId) {
       const rec = records.get(`landmark:${landmarkId}`);
       if (!rec) return null;

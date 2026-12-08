@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_HOUSE_EXTERIOR } from '../data/efelerData';
 import { ColliderBox, HouseExteriorConfig, LandmarkDef } from '../types/game';
+import { buildHeroLandmarks, HeroLandmarksSystem } from './heroLandmarks';
 import { CityMaterialLibrary } from './materials';
 import { mergeStaticGroupMeshes } from './meshMerge';
 import { PerchSystem } from './perchSystem';
@@ -18,6 +19,7 @@ export interface BuiltLandmark {
 export interface BuiltCity {
   group: THREE.Group;
   landmarks: BuiltLandmark[];
+  heroLandmarks: HeroLandmarksSystem;
   colliders: ColliderBox[];
   sandbox: SandboxManager;
   foliage: SeasonalFoliageSystem;
@@ -33,6 +35,7 @@ export interface BuiltCity {
 
 export interface BuildCityOptions {
   maplibreGround?: boolean;
+  anisotropy?: number;
 }
 
 /**
@@ -84,8 +87,15 @@ export function buildEfelerCity(
 
   localDisposables.push(depthMaskGeo, depthMaskMat, shadowCatcherGeo, shadowCatcherMat);
 
-  // Custom landmarks slot — ready for bespoke buildings added one by one
-  const landmarks: BuiltLandmark[] = [];
+  // Bespoke 3D Hero Landmarks (Aydın Büyükşehir Belediyesi, Atatürk Kent Meydanı & future icons)
+  const heroLandmarks = buildHeroLandmarks({
+    mats,
+    colliders,
+    anisotropy: options.anisotropy ?? 4,
+    sandbox,
+  });
+  group.add(heroLandmarks.group);
+  const landmarks: BuiltLandmark[] = [...heroLandmarks.landmarks];
 
   // Player Villa ("Sıcak Yuvam"), Sandbox House Factory & Sky Doves
   const neighborhoods = buildNeighborhoodsAndProps({
@@ -102,6 +112,7 @@ export function buildEfelerCity(
   });
 
   sandbox.bindFoliage(neighborhoods.foliage);
+  sandbox.hydrateFromStorage();
   mergeStaticGroupMeshes(staticWorldGroup);
 
   const interactiveClickables: THREE.Object3D[] = [];
@@ -123,6 +134,7 @@ export function buildEfelerCity(
   return {
     group,
     landmarks,
+    heroLandmarks,
     colliders,
     sandbox,
     foliage: neighborhoods.foliage,
@@ -132,6 +144,7 @@ export function buildEfelerCity(
     crumbSpots,
     updatePlayerHomeExterior: neighborhoods.updatePlayerHomeExterior,
     update: (dt: number, elapsed: number) => {
+      heroLandmarks.update(dt, elapsed);
       neighborhoods.updateDynamicProps(dt, elapsed);
     },
     updateAtmosphere: (() => {
@@ -218,6 +231,7 @@ export function buildEfelerCity(
           }
         }
       });
+      heroLandmarks.dispose();
       neighborhoods.dispose();
       localDisposables.forEach((d) => d.dispose());
     },

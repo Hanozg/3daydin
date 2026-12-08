@@ -41,6 +41,7 @@ import {
 import {
   createLoFiPastelAydinStyle,
   installGroundTextureLayers,
+  installPopularPlaceLayers,
 } from '../game/geo/pastelMapStyle';
 import {
   createSmartPathfindingOverlay,
@@ -158,6 +159,7 @@ export interface EfelerCanvasHandle {
   sandboxResetAll: () => void;
   sandboxUndo: () => void;
   sandboxToggleGridSnap: () => void;
+  sandboxExportLayoutJson: () => string;
   getLandmarkPosition: (landmarkId: string) => [number, number] | null;
 }
 
@@ -371,6 +373,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       resetAll: () => void;
       undo: () => void;
       toggleGridSnap: () => void;
+      exportLayoutJson: () => string;
       getLandmarkPosition: (landmarkId: string) => [number, number] | null;
     } | null>(null);
 
@@ -599,6 +602,9 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       sandboxToggleGridSnap: () => {
         sandboxBridgeRef.current?.toggleGridSnap();
       },
+      sandboxExportLayoutJson: () => {
+        return sandboxBridgeRef.current?.exportLayoutJson() ?? '{}';
+      },
       getLandmarkPosition: (landmarkId: string) => {
         return sandboxBridgeRef.current?.getLandmarkPosition(landmarkId) ?? null;
       },
@@ -643,6 +649,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       const isTouchDevice =
         window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
+      const targetPixelRatio = Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.5);
       const map = new MapLibreMap({
         container,
         style: createLoFiPastelAydinStyle(),
@@ -653,6 +660,9 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         maxPitch: 82,
         minZoom: 12.2,
         maxZoom: 23.8,
+        pixelRatio: targetPixelRatio,
+        maxTileCacheSize: 64,
+        fadeDuration: 120,
         interactive: false,
         attributionControl: { compact: true },
         canvasContextAttributes: {
@@ -691,9 +701,40 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       let disposed = false;
       let frameId = 0;
 
+      let sandboxDragMapBuildingId: string | null = null;
+      let sandboxMapDragRoadWarn = false;
+
       const emitSandboxState = () => {
         if (!rt) return;
-        callbacksRef.current.onSandboxStateChange?.(rt.city.sandbox.getSnapshot());
+        const base = rt.city.sandbox.getSnapshot();
+        const selMap = rt.dynamicBuildings.getSelectedBuilding();
+        const mapStats = rt.dynamicBuildings.getEditStats();
+        const merged: SandboxHudState = {
+          ...base,
+          movedCount: base.movedCount + mapStats.movedCount,
+          mapMovedCount: mapStats.movedCount,
+          mapDeletedCount: mapStats.deletedCount,
+          canUndo: base.canUndo || rt.dynamicBuildings.canUndoBuildingEdit(),
+          isDragging: base.isDragging || sandboxDragMapBuildingId !== null,
+          onRoadWarning: base.onRoadWarning || (sandboxDragMapBuildingId !== null && sandboxMapDragRoadWarn),
+        };
+        if (base.toolMode === 'buildings' && selMap) {
+          merged.selectedId = selMap.id;
+          merged.selectedBuilding = {
+            id: selMap.id,
+            label: selMap.label,
+            category: 'map_building',
+            x: Math.round(selMap.cx * 10) / 10,
+            z: Math.round(selMap.cz * 10) / 10,
+            rotY: selMap.rotY,
+            defaultX: Math.round(selMap.origCx * 10) / 10,
+            defaultZ: Math.round(selMap.origCz * 10) / 10,
+            defaultRotY: 0,
+            isMoved: selMap.isMoved,
+            isCustom: false,
+          };
+        }
+        callbacksRef.current.onSandboxStateChange?.(merged);
       };
 
       const buildThreeRuntime = (
@@ -711,6 +752,8 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         renderer.toneMappingExposure = 1.15;
         renderer.shadowMap.enabled = !isSoftwareGl;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.shadowMap.needsUpdate = true;
 
         const scene = new THREE.Scene();
         scene.background = null;
@@ -748,7 +791,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           initialMood.sunPosition[2] * 1.85
         );
         sunLight.castShadow = !isSoftwareGl;
-        const shadowRes = isTouchDevice ? 512 : 1024;
+        const shadowRes = isTouchDevice ? 512 : 768;
         sunLight.shadow.mapSize.width = shadowRes;
         sunLight.shadow.mapSize.height = shadowRes;
         sunLight.shadow.camera.near = 10;
@@ -771,7 +814,10 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
 
         const textures = createProceduralTextures(renderer.capabilities.getMaxAnisotropy());
         const mats = createCityMaterials(textures, isSoftwareGl);
-        const city = buildEfelerCity(mats, houseExteriorRef.current, { maplibreGround: true });
+        const city = buildEfelerCity(mats, houseExteriorRef.current, {
+          maplibreGround: true,
+          anisotropy: renderer.capabilities.getMaxAnisotropy(),
+        });
         scene.add(city.group);
 
         const vehicleRig = createVehicleModel(
@@ -839,14 +885,25 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
 
         sandboxBridgeRef.current = {
           setToolMode: (mode) => {
+            if (mode !== 'buildings') {
+              dynamicBuildings.setHoveredBuilding(null);
+              dynamicBuildings.selectBuilding(null);
+            }
             city.sandbox.setToolMode(mode);
             emitSandboxState();
           },
           selectBuilding: (id) => {
-            city.sandbox.selectBuilding(id);
+            if (id === null) {
+              dynamicBuildings.selectBuilding(null);
+              city.sandbox.selectBuilding(null);
+            } else {
+              dynamicBuildings.selectBuilding(null);
+              city.sandbox.selectBuilding(id);
+            }
             emitSandboxState();
           },
           focusBuilding: (id) => {
+            dynamicBuildings.selectBuilding(null);
             city.sandbox.setToolMode('buildings');
             city.sandbox.selectBuilding(id);
             const t = city.sandbox.getBuildingTransform(id);
@@ -857,14 +914,25 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             emitSandboxState();
           },
           rotateSelected: (deltaRad) => {
-            city.sandbox.rotateSelected(deltaRad);
+            if (dynamicBuildings.getSelectedBuilding()) {
+              dynamicBuildings.rotateSelectedBuilding(deltaRad);
+            } else {
+              city.sandbox.rotateSelected(deltaRad);
+              dynamicBuildings.purgeExcludedBuildings();
+            }
             emitSandboxState();
           },
           nudgeSelected: (dx, dz) => {
-            city.sandbox.nudgeSelected(dx, dz);
+            if (dynamicBuildings.getSelectedBuilding()) {
+              dynamicBuildings.nudgeSelectedBuilding(dx, dz);
+            } else {
+              city.sandbox.nudgeSelected(dx, dz);
+              dynamicBuildings.purgeExcludedBuildings();
+            }
             emitSandboxState();
           },
           spawnHouse: (spec) => {
+            dynamicBuildings.selectBuilding(null);
             city.sandbox.setToolMode('buildings');
             const cam = sandboxCamRef.current;
             const id = city.sandbox.spawnCustomHouse(spec, cam.x, cam.z, 0);
@@ -874,15 +942,25 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             }
           },
           deleteSelected: () => {
+            if (dynamicBuildings.deleteSelectedBuilding()) {
+              emitSandboxState();
+              return;
+            }
             const selId = city.sandbox.getSelectedId();
             if (selId && city.sandbox.deleteCustomHouse(selId)) {
               emitSandboxState();
             }
           },
           resetSelected: () => {
+            if (dynamicBuildings.getSelectedBuilding()) {
+              dynamicBuildings.resetSelectedBuilding();
+              emitSandboxState();
+              return;
+            }
             const selId = city.sandbox.getSelectedId();
             if (selId) {
               city.sandbox.resetBuilding(selId);
+              dynamicBuildings.purgeExcludedBuildings();
               emitSandboxState();
             }
           },
@@ -991,17 +1069,42 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             emitSandboxState();
           },
           resetAll: () => {
+            dynamicBuildings.resetAllBuildingEdits();
             city.sandbox.resetAll();
             emitSandboxState();
           },
           undo: () => {
-            if (city.sandbox.undo()) {
+            const undone =
+              dynamicBuildings.undoLastBuildingEdit() || city.sandbox.undo();
+            if (undone) {
               emitSandboxState();
             }
           },
           toggleGridSnap: () => {
             city.sandbox.setGridSnap(!city.sandbox.isGridSnap());
             emitSandboxState();
+          },
+          exportLayoutJson: () => {
+            const edits = dynamicBuildings.exportEditsData();
+            const customBuildings = city.sandbox.exportBuildingEntries().map((entry) => ({
+              id: entry.id,
+              x: entry.x,
+              z: entry.z,
+              rotY: entry.rotY,
+              rotDeg: ((Math.round((entry.rotY * 180) / Math.PI) % 360) + 360) % 360,
+              ...(entry.customSpec ? { customSpec: entry.customSpec } : {}),
+            }));
+            return JSON.stringify(
+              {
+                version: 1,
+                exportedAt: new Date().toISOString(),
+                heroAndCustomBuildings: customBuildings,
+                deletedBuildingIds: edits.deletedBuildingIds,
+                movedBuildings: edits.movedBuildings,
+              },
+              null,
+              2
+            );
           },
           getLandmarkPosition: (landmarkId) => city.sandbox.getLandmarkPosition(landmarkId),
         };
@@ -1088,28 +1191,77 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
       };
 
       let urbanIngestTimer: number | null = null;
-      const scheduleUrbanIngest = () => {
-        if (disposed || !rt) return;
-        if (urbanIngestTimer !== null) return;
-        urbanIngestTimer = window.setTimeout(() => {
-          urbanIngestTimer = null;
-          if (!disposed && rt) {
-            rt.urbanPopulator.ingestFromMap(map);
-            rt.streetSigns.ingestFromMap(map);
-            rt.streetSigns.reconcileAgainstObstacles();
-            rt.dynamicBuildings.ingestFromMap(map);
-            rt.smartPathfinding.ingestFromMap(map);
-          }
-        }, 360);
-      };
+      let urbanIngestStep = -1;
+      let lastIngestTime = 0;
+      let lastIngestX = Number.NaN;
+      let lastIngestZ = Number.NaN;
+      let initialIngestCompleted = false;
 
-      const onMapSourceData = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
-        if (e.sourceId === 'openmaptiles' && e.isSourceLoaded) {
-          scheduleUrbanIngest();
+      const runNextUrbanIngestSlice = () => {
+        urbanIngestTimer = null;
+        if (disposed || !rt) return;
+
+        const step = urbanIngestStep;
+        if (step === 0) {
+          if (rt.city.heroLandmarks.syncFromMap(map)) {
+            rt.dynamicBuildings.purgeExcludedBuildings();
+          }
+        } else if (step === 1) {
+          rt.dynamicBuildings.ingestFromMap(map);
+        } else if (step === 2) {
+          rt.urbanPopulator.ingestFromMap(map);
+        } else if (step === 3) {
+          rt.streetSigns.ingestFromMap(map);
+          rt.streetSigns.reconcileAgainstObstacles();
+        } else if (step === 4) {
+          rt.smartPathfinding.ingestFromMap(map);
+          initialIngestCompleted = true;
+          urbanIngestStep = -1;
+          return;
+        }
+
+        if (step >= 0 && step < 4) {
+          urbanIngestStep = step + 1;
+          // Spread each vector-tile subsystem across separate frames (~190ms apart) for zero gameplay stutter
+          urbanIngestTimer = window.setTimeout(runNextUrbanIngestSlice, 190);
+        } else {
+          urbanIngestStep = -1;
         }
       };
 
-      map.on('idle', scheduleUrbanIngest);
+      const scheduleUrbanIngest = (force = false) => {
+        if (disposed || !rt) return;
+        // Already processing a time-sliced ingest cycle
+        if (urbanIngestStep >= 0 || urbanIngestTimer !== null) return;
+
+        const now = performance.now();
+        const focusX = sandboxModeRef.current ? sandboxCamRef.current.x : simRef.current.x;
+        const focusZ = sandboxModeRef.current ? sandboxCamRef.current.z : simRef.current.z;
+        const movedDist = Number.isFinite(lastIngestX)
+          ? Math.hypot(focusX - lastIngestX, focusZ - lastIngestZ)
+          : Infinity;
+
+        if (!force && initialIngestCompleted) {
+          // Skip redundant tile queries during micro-movements or rapid driving bursts
+          if (now - lastIngestTime < 1400) return;
+          if (movedDist < 38 && now - lastIngestTime < 4200) return;
+        }
+
+        lastIngestTime = now;
+        lastIngestX = focusX;
+        lastIngestZ = focusZ;
+        urbanIngestStep = 0;
+        urbanIngestTimer = window.setTimeout(runNextUrbanIngestSlice, force ? 220 : 320);
+      };
+
+      const onMapIdle = () => scheduleUrbanIngest(false);
+      const onMapSourceData = (e: { sourceId?: string; isSourceLoaded?: boolean }) => {
+        if (e.sourceId === 'openmaptiles' && e.isSourceLoaded) {
+          scheduleUrbanIngest(false);
+        }
+      };
+
+      map.on('idle', onMapIdle);
       map.on('sourcedata', onMapSourceData);
 
       const attachCustomLayer = () => {
@@ -1118,7 +1270,9 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         if (!map.getLayer(CUSTOM_LAYER_ID)) {
           map.addLayer(customLayer);
         }
-        scheduleUrbanIngest();
+        // Install popular Aydın place pins & close-range labels ABOVE the 3D custom layer so names never clip behind buildings
+        installPopularPlaceLayers(map);
+        scheduleUrbanIngest(true);
       };
 
       if (map.isStyleLoaded()) {
@@ -1212,6 +1366,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
               if (hits.length > 0) {
                 const bId = hits[0].object.userData.sandboxBuildingId as string | undefined;
                 if (bId) {
+                  rt.dynamicBuildings.selectBuilding(null);
                   const tr = rt.city.sandbox.getBuildingTransform(bId);
                   rt.city.sandbox.beginDrag(bId);
                   sandboxDragBuildingId = bId;
@@ -1236,6 +1391,34 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
                   emitSandboxState();
                   return;
                 }
+              }
+
+              // Raycast auto-generated OSM map buildings when no custom sandbox model was hit
+              const pickedMapBldg = rt.dynamicBuildings.pickBuildingByRay(raycaster.ray);
+              if (pickedMapBldg) {
+                rt.city.sandbox.selectBuilding(null);
+                rt.dynamicBuildings.beginDragBuilding(pickedMapBldg.id);
+                sandboxDragMapBuildingId = pickedMapBldg.id;
+                sandboxDragPointerId = e.pointerId;
+                sandboxMapDragRoadWarn = false;
+                _sbGroundPlane.constant = 0;
+                if (raycaster.ray.intersectPlane(_sbGroundPlane, _sbPlaneHit)) {
+                  _sbDragOffset.set(
+                    pickedMapBldg.cx - _sbPlaneHit.x,
+                    pickedMapBldg.cz - _sbPlaneHit.z
+                  );
+                } else {
+                  _sbDragOffset.set(0, 0);
+                }
+                try {
+                  canvasEl.setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore synthetic pointer events
+                }
+                canvasEl.style.cursor = 'grabbing';
+                lastSandboxRoadWarn = false;
+                emitSandboxState();
+                return;
               }
             } else if (activeTool === 'trees') {
               const treeSlot = pickHoveredTreeSlot();
@@ -1326,6 +1509,31 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         if (phaseRef.current !== 'playing') return;
 
         if (sandboxModeRef.current && rt) {
+          if (
+            sandboxDragMapBuildingId &&
+            sandboxDragPointerId === e.pointerId &&
+            pinchStartDist === 0
+          ) {
+            if (
+              updatePointerAndRay(e.clientX, e.clientY) &&
+              raycaster.ray.intersectPlane(_sbGroundPlane, _sbPlaneHit)
+            ) {
+              const roadWarn = rt.dynamicBuildings.moveSelectedBuildingLive(
+                _sbPlaneHit.x + _sbDragOffset.x,
+                _sbPlaneHit.z + _sbDragOffset.y,
+                rt.city.sandbox.isGridSnap()
+              );
+              sandboxMapDragRoadWarn = roadWarn;
+              const now = performance.now();
+              if (roadWarn !== lastSandboxRoadWarn || now - lastSandboxEmit > 80) {
+                lastSandboxRoadWarn = roadWarn;
+                lastSandboxEmit = now;
+                emitSandboxState();
+              }
+            }
+            return;
+          }
+
           if (sandboxDragBuildingId && sandboxDragPointerId === e.pointerId && pinchStartDist === 0) {
             if (
               updatePointerAndRay(e.clientX, e.clientY) &&
@@ -1441,8 +1649,16 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
                 ? ((hits[0].object.userData.sandboxBuildingId as string | undefined) ?? null)
                 : null;
             rt.city.sandbox.setHoveredBuilding(hitId);
-            canvasEl.style.cursor = hitId ? 'grab' : 'default';
+            if (hitId) {
+              rt.dynamicBuildings.setHoveredBuilding(null);
+              canvasEl.style.cursor = 'grab';
+            } else {
+              const pickedMap = rt.dynamicBuildings.pickBuildingByRay(raycaster.ray);
+              rt.dynamicBuildings.setHoveredBuilding(pickedMap ? pickedMap.id : null);
+              canvasEl.style.cursor = pickedMap ? 'grab' : 'default';
+            }
           } else if (activeTool === 'trees') {
+            rt.dynamicBuildings.setHoveredBuilding(null);
             const slot = pickHoveredTreeSlot();
             rt.city.sandbox.setHoveredTree(slot ? slot.id : null);
             canvasEl.style.cursor = slot ? 'grab' : 'default';
@@ -1503,10 +1719,17 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             // Ignore
           }
           sandboxDragPointerId = null;
-          if (sandboxDragBuildingId) {
+          if (sandboxDragMapBuildingId) {
+            sandboxDragMapBuildingId = null;
+            sandboxMapDragRoadWarn = false;
+            rt.dynamicBuildings.endDragBuilding();
+          } else if (sandboxDragBuildingId) {
             const endedId = sandboxDragBuildingId;
             sandboxDragBuildingId = null;
             rt.city.sandbox.endDrag(endedId);
+            if (endedId.startsWith('landmark:')) {
+              rt.dynamicBuildings.purgeExcludedBuildings();
+            }
           } else if (sandboxDragTreeId) {
             const endedTreeId = sandboxDragTreeId;
             sandboxDragTreeId = null;
@@ -1524,6 +1747,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             const activeTool = rt.city.sandbox.getToolMode();
             if (activeTool === 'buildings') {
               rt.city.sandbox.selectBuilding(null);
+              rt.dynamicBuildings.selectBuilding(null);
             } else if (activeTool === 'trees') {
               rt.city.sandbox.selectTree(null);
             } else if (activeTool === 'roads') {
@@ -1587,16 +1811,32 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
               rt.city.sandbox.setToolMode('buildings');
               emitSandboxState();
             } else if (e.code === 'Digit2') {
+              rt.dynamicBuildings.setHoveredBuilding(null);
+              rt.dynamicBuildings.selectBuilding(null);
               rt.city.sandbox.setToolMode('trees');
               emitSandboxState();
             } else if (e.code === 'Digit3') {
+              rt.dynamicBuildings.setHoveredBuilding(null);
+              rt.dynamicBuildings.selectBuilding(null);
               rt.city.sandbox.setToolMode('roads');
               emitSandboxState();
             } else if (e.code === 'KeyR') {
-              const delta = e.shiftKey ? -Math.PI / 4 : Math.PI / 4;
               if (activeTool === 'buildings') {
-                rt.city.sandbox.rotateSelected(delta);
+                if (rt.dynamicBuildings.getSelectedBuilding()) {
+                  const mapDelta = e.shiftKey ? -Math.PI / 12 : Math.PI / 12;
+                  rt.dynamicBuildings.rotateSelectedBuilding(mapDelta);
+                } else {
+                  const selId = rt.city.sandbox.getSelectedId();
+                  const isLandmark = selId?.startsWith('landmark:') ?? false;
+                  const step = isLandmark ? Math.PI / 12 : Math.PI / 4;
+                  const delta = e.shiftKey ? -step : step;
+                  rt.city.sandbox.rotateSelected(delta);
+                  if (isLandmark) {
+                    rt.dynamicBuildings.purgeExcludedBuildings();
+                  }
+                }
               } else if (activeTool === 'trees') {
+                const delta = e.shiftKey ? -Math.PI / 4 : Math.PI / 4;
                 rt.city.sandbox.rotateSelectedTree(delta);
               }
               emitSandboxState();
@@ -1621,10 +1861,15 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
               emitSandboxState();
             } else if (e.code === 'Delete' || e.code === 'Backspace') {
               if (activeTool === 'buildings') {
-                const selId = rt.city.sandbox.getSelectedId();
-                if (selId && rt.city.sandbox.deleteCustomHouse(selId)) {
+                if (rt.dynamicBuildings.deleteSelectedBuilding()) {
                   e.preventDefault();
                   emitSandboxState();
+                } else {
+                  const selId = rt.city.sandbox.getSelectedId();
+                  if (selId && rt.city.sandbox.deleteCustomHouse(selId)) {
+                    e.preventDefault();
+                    emitSandboxState();
+                  }
                 }
               } else if (activeTool === 'trees') {
                 if (rt.city.sandbox.deleteSelectedTree()) {
@@ -1642,7 +1887,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
               }
             } else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') {
               e.preventDefault();
-              if (rt.city.sandbox.undo()) {
+              if (rt.dynamicBuildings.undoLastBuildingEdit() || rt.city.sandbox.undo()) {
                 emitSandboxState();
               }
             }
@@ -1751,6 +1996,8 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         weatherRef.current
       );
       let hudAccum = 0;
+      let shadowFrameCounter = 0;
+      let lastHudSig = '';
 
       const tick = () => {
         if (disposed) return;
@@ -1863,6 +2110,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           goldenWarmth,
           nightMix,
         });
+        city.heroLandmarks.updateLighting(liveLampLevel, goldenWarmth, nightMix);
 
         // Smoothly sync MapLibre 3D building extrusion sunlight with Golden Hour & Evening
         mapLightAccum += dt;
@@ -1973,6 +2221,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
         if (nowSandbox !== prevSandboxMode) {
           prevSandboxMode = nowSandbox;
           city.sandbox.setSandboxActive(nowSandbox);
+          rt.dynamicBuildings.setSandboxActive(nowSandbox);
           if (nowSandbox) {
             sandboxCamRef.current.x = sim.x;
             sandboxCamRef.current.z = sim.z;
@@ -1981,6 +2230,8 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
             sim.speed = 0;
             audioEngine.updateEngineSound(0, vType, false);
           } else {
+            sandboxDragMapBuildingId = null;
+            sandboxMapDragRoadWarn = false;
             sandboxDragBuildingId = null;
             sandboxDragTreeId = null;
             sandboxDragRoad = null;
@@ -2548,12 +2799,28 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           sunPos: atmosState.sampledSolar.sunPos,
         });
 
+        // Pace directional shadow-map re-renders (~30Hz while moving/sandbox, ~8Hz when stationary)
+        // for silky-smooth frame pacing with identical visual softness
+        if (renderer.shadowMap.enabled) {
+          shadowFrameCounter++;
+          const isMovingFast =
+            Math.abs(sim.speed) > 0.25 ||
+            nowSandbox ||
+            isSparrow ||
+            phaseRef.current === 'title' ||
+            sim.zeybekTimer > 0;
+          const shadowStride = isMovingFast ? 2 : 8;
+          if (shadowFrameCounter % shadowStride === 0) {
+            renderer.shadowMap.needsUpdate = true;
+          }
+        }
+
         // Trigger MapLibre GL repaint so our CustomLayer draws every animated frame
         map.triggerRepaint();
 
-        // Throttled HUD snapshot update
+        // Throttled & deduplicated HUD snapshot update (avoids redundant React reconciliations)
         hudAccum += dt;
-        const hudInterval = 0.18;
+        const hudInterval = 0.24;
         if (hudAccum >= hudInterval) {
           hudAccum = 0;
           const loc = resolveLocationLabels(sim.x, sim.z);
@@ -2579,38 +2846,44 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           const displayKmh = isWalking
             ? Math.round(Math.abs(sim.speed) * 0.65)
             : Math.round(Math.abs(sim.speed) * 2.1);
+          const solarClockLabel = getSolarClockLabel(atmosState.solarPhase);
+          const pathDistM = resolvedPathTarget
+            ? Math.round(Math.hypot(resolvedPathTarget.x - sim.x, resolvedPathTarget.z - sim.z))
+            : -1;
+          const hudSig = `${displayKmh}|${loc.district}|${loc.street}|${closestLm?.id ?? ''}|${nearSign ? 1 : 0}|${sim.nearPlayerHome ? 1 : 0}|${distToErrand ?? -1}|${Math.round(sim.x * 0.5)}|${Math.round(sim.z * 0.5)}|${Math.round(sim.heading * 10)}|${sim.heldTreat}|${solarClockLabel}|${isSparrow ? sparrowController.mode : ''}|${isSparrow ? Math.round(sparrowController.flightStamina * 20) : 0}|${sim.zeybekTimer > 0 ? 1 : 0}|${pathDistM}|${resolvedPathTarget?.id ?? ''}`;
 
-          callbacksRef.current.onHudUpdate({
-            speedKmh: displayKmh,
-            currentDistrict: loc.district,
-            currentStreet: loc.street,
-            nearbyLandmark: closestLm,
-            nearbyNpc: null,
-            nearAncientSignpost: nearSign,
-            nearPlayerHome: sim.nearPlayerHome,
-            nearbyStreetInteraction: null,
-            vendorBubble: null,
-            distanceToActiveErrand: distToErrand,
-            playerPos: [sim.x, sim.z],
-            playerLatLng: [geo.lat, geo.lng],
-            headingRad: sim.heading,
-            companionName: null,
-            heldTreat: sim.heldTreat,
-            solarClock: getSolarClockLabel(atmosState.solarPhase),
-            sparrowState: isSparrow ? sparrowController.mode : undefined,
-            sparrowStamina: isSparrow ? sparrowController.flightStamina : undefined,
-            isDancingZeybek: sim.zeybekTimer > 0,
-            elevationMeters: getRealElevationMeters(sim.x, sim.z),
-            pathObjective: resolvedPathTarget
-              ? {
-                  label: resolvedPathTarget.label,
-                  distanceM: Math.round(
-                    Math.hypot(resolvedPathTarget.x - sim.x, resolvedPathTarget.z - sim.z)
-                  ),
-                  kind: resolvedPathTarget.kind,
-                }
-              : null,
-          });
+          if (hudSig !== lastHudSig) {
+            lastHudSig = hudSig;
+            callbacksRef.current.onHudUpdate({
+              speedKmh: displayKmh,
+              currentDistrict: loc.district,
+              currentStreet: loc.street,
+              nearbyLandmark: closestLm,
+              nearbyNpc: null,
+              nearAncientSignpost: nearSign,
+              nearPlayerHome: sim.nearPlayerHome,
+              nearbyStreetInteraction: null,
+              vendorBubble: null,
+              distanceToActiveErrand: distToErrand,
+              playerPos: [sim.x, sim.z],
+              playerLatLng: [geo.lat, geo.lng],
+              headingRad: sim.heading,
+              companionName: null,
+              heldTreat: sim.heldTreat,
+              solarClock: solarClockLabel,
+              sparrowState: isSparrow ? sparrowController.mode : undefined,
+              sparrowStamina: isSparrow ? sparrowController.flightStamina : undefined,
+              isDancingZeybek: sim.zeybekTimer > 0,
+              elevationMeters: getRealElevationMeters(sim.x, sim.z),
+              pathObjective: resolvedPathTarget
+                ? {
+                    label: resolvedPathTarget.label,
+                    distanceM: pathDistM,
+                    kind: resolvedPathTarget.kind,
+                  }
+                : null,
+            });
+          }
         }
 
         frameId = requestAnimationFrame(tick);
@@ -2648,7 +2921,7 @@ export const EfelerCanvas = forwardRef<EfelerCanvasHandle, EfelerCanvasProps>(
           clearTimeout(urbanIngestTimer);
           urbanIngestTimer = null;
         }
-        map.off('idle', scheduleUrbanIngest);
+        map.off('idle', onMapIdle);
         map.off('sourcedata', onMapSourceData);
 
         if (map.getLayer(CUSTOM_LAYER_ID)) {

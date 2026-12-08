@@ -102,8 +102,8 @@ export const MAPLIBRE_MODEL_MATRIX = createMapLibreModelMatrix();
  * Real-world [lat, lng] coordinates for Aydın Efeler landmarks.
  */
 export const LANDMARK_REAL_COORDS: Record<string, [number, number]> = {
-  kentmeydani: [37.8453, 27.8454], // Atatürk Kent Meydanı & Efeler Anıtı (Adnan Menderes & İstasyon Blv.)
-  saribelediye: [37.8453, 27.8473], // Aydın Büyükşehir Belediyesi (Hükümet Blv.)
+  kentmeydani: [37.8453, 27.8454], // Atatürk Kent Meydanı & Bulvar Dükkanları (Adnan Menderes Blv.)
+  saribelediye: [37.84505, 27.84605], // Aydın Büyükşehir Belediyesi (Adnan Menderes & Egemenlik Blv.)
   sevgiyolu: [37.8468, 27.8455], // Sevgi Yolu (Güzelhisar Yaya Caddesi)
   beycamii: [37.8476, 27.8441], // Bey Camii (Süleyman Bey Camii)
   ramazanpasa: [37.8489, 27.8449], // Ramazan Paşa Camii & Çarşısı
@@ -113,6 +113,7 @@ export const LANDMARK_REAL_COORDS: Record<string, [number, number]> = {
   trengari: [37.8435, 27.8452], // Tarihi Aydın Tren Garı (1882)
   arkeolojimuzesi: [37.8422, 27.8385], // Aydın Arkeoloji Müzesi
   ortamahalle: [37.8492, 27.8534], // Orta Mahalle Tarihi Dokusu
+  sogukkuyucesmesi: [37.84665, 27.85085], // Tarihi Soğukkuyu Çeşmesi (Cuma Mah. – Orta Mahalle Sınırı)
   tekstilpark: [37.8408, 27.8559], // Tekstil Park (Sümerbank Yerleşkesi)
   kipaavm: [37.8415, 27.8364], // Aydın Kipa AVM
   nevzatbicerpark: [37.8451, 27.8342], // Nevzat Biçer Parkı (Cumhuriyet Mah.)
@@ -132,20 +133,83 @@ export interface LandmarkExclusionZone {
   x: number;
   z: number;
   radiusM: number;
+  /** Optional world-space AABB for wide rectangular hero plazas (e.g. Atatürk Kent Meydanı) */
+  box?: {
+    minX: number;
+    maxX: number;
+    minZ: number;
+    maxZ: number;
+  };
 }
 
-// Only active custom-built footprints are excluded from OSM buildings.
-// As buildings are customized one by one, their exclusion footprints can be added here.
-const RAW_EXCLUSION_RADII: Array<{ id: string; latLng: [number, number]; radiusM: number }> = [
+const KENT_MEYDANI_PLAZA_CENTER = worldXZToLatLng(13, -2.5);
+
+// Active custom-built footprints excluded from generic OSM apartment blocks & props.
+const RAW_EXCLUSION_RADII: Array<{
+  id: string;
+  latLng: [number, number];
+  radiusM: number;
+  box?: { minX: number; maxX: number; minZ: number; maxZ: number };
+}> = [
   { id: 'player_home', latLng: PLAYER_HOME_REAL_LATLNG, radiusM: 25 },
+  {
+    id: 'kentmeydani',
+    latLng: [KENT_MEYDANI_PLAZA_CENTER.lat, KENT_MEYDANI_PLAZA_CENTER.lng],
+    radiusM: 43,
+    // Covers the full 52m x 46m open plaza ([-13..39, -25.5..20.5]) + generous perimeter clearance
+    box: { minX: -20, maxX: 47, minZ: -33, maxZ: 28 },
+  },
+  { id: 'saribelediye', latLng: LANDMARK_REAL_COORDS.saribelediye, radiusM: 39 },
+  { id: 'sogukkuyucesmesi', latLng: LANDMARK_REAL_COORDS.sogukkuyucesmesi, radiusM: 15 },
 ];
 
 export const CUSTOM_LANDMARK_EXCLUSIONS: LandmarkExclusionZone[] = RAW_EXCLUSION_RADII.map(
-  ({ id, latLng, radiusM }) => {
+  ({ id, latLng, radiusM, box }) => {
     const [x, z] = latLngToWorldXZ(latLng[0], latLng[1]);
-    return { id, lat: latLng[0], lng: latLng[1], x, z, radiusM };
+    return { id, lat: latLng[0], lng: latLng[1], x, z, radiusM, box };
   }
 );
+
+/**
+ * Dynamically updates (or registers) a hero landmark exclusion zone when live OSM building
+ * polygon snapping refines the exact footprint center & radius at runtime.
+ */
+export function upsertCustomLandmarkExclusion(
+  id: string,
+  x: number,
+  z: number,
+  radiusM: number,
+  box?: { minX: number; maxX: number; minZ: number; maxZ: number }
+): boolean {
+  const { lat, lng } = worldXZToLatLng(x, z);
+  const existing = CUSTOM_LANDMARK_EXCLUSIONS.find((zone) => zone.id === id);
+  if (existing) {
+    const dx = x - existing.x;
+    const dz = z - existing.z;
+    const moved =
+      Math.hypot(dx, dz) > 0.75 ||
+      Math.abs(existing.radiusM - radiusM) > 0.75 ||
+      box !== undefined;
+    existing.x = x;
+    existing.z = z;
+    existing.lat = lat;
+    existing.lng = lng;
+    existing.radiusM = radiusM;
+    if (box) {
+      existing.box = box;
+    } else if (existing.box && (Math.abs(dx) > 1e-4 || Math.abs(dz) > 1e-4)) {
+      existing.box = {
+        minX: existing.box.minX + dx,
+        maxX: existing.box.maxX + dx,
+        minZ: existing.box.minZ + dz,
+        maxZ: existing.box.maxZ + dz,
+      };
+    }
+    return moved;
+  }
+  CUSTOM_LANDMARK_EXCLUSIONS.push({ id, lat, lng, x, z, radiusM, box });
+  return true;
+}
 
 /**
  * Checks whether a Three.js world point (x, z) falls inside any custom 3D landmark
@@ -164,21 +228,115 @@ export function isPointInCustomLandmarkExclusion(
     if (dx * dx + dz * dz <= r * r) {
       return true;
     }
+    if (zone.box) {
+      if (
+        x >= zone.box.minX - extraPadM &&
+        x <= zone.box.maxX + extraPadM &&
+        z >= zone.box.minZ - extraPadM &&
+        z <= zone.box.maxZ + extraPadM
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function pointToSegmentDistSqXZ(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const ex = bx - ax;
+  const ez = bz - az;
+  const lenSq = ex * ex + ez * ez;
+  let t = 0;
+  if (lenSq > 1e-6) {
+    t = ((px - ax) * ex + (pz - az) * ez) / lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+  }
+  const dx = px - (ax + ex * t);
+  const dz = pz - (az + ez * t);
+  return dx * dx + dz * dz;
+}
+
+/**
+ * Checks whether any part of a building polygon ring (centroid, vertices, edge midpoints,
+ * or wall segments) enters or approaches a custom hero landmark exclusion zone.
+ */
+export function doesRingOverlapCustomLandmarkExclusion(
+  ring: Array<[number, number]>,
+  cx: number,
+  cz: number,
+  extraPadM = 4
+): boolean {
+  if (isPointInCustomLandmarkExclusion(cx, cz, extraPadM + 4)) return true;
+  const n = ring.length;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = ring[i];
+    const [bx, bz] = ring[(i + 1) % n];
+    if (isPointInCustomLandmarkExclusion(ax, az, extraPadM)) return true;
+    if (isPointInCustomLandmarkExclusion((ax + bx) * 0.5, (az + bz) * 0.5, extraPadM)) {
+      return true;
+    }
+    for (let zIdx = 0; zIdx < CUSTOM_LANDMARK_EXCLUSIONS.length; zIdx++) {
+      const zone = CUSTOM_LANDMARK_EXCLUSIONS[zIdx];
+      const r = zone.radiusM + extraPadM;
+      if (pointToSegmentDistSqXZ(zone.x, zone.z, ax, az, bx, bz) <= r * r) {
+        return true;
+      }
+      if (zone.box) {
+        // Sample quarter points along long walls against the rectangular plaza exclusion box
+        const q1x = ax + (bx - ax) * 0.25;
+        const q1z = az + (bz - az) * 0.25;
+        const q3x = ax + (bx - ax) * 0.75;
+        const q3z = az + (bz - az) * 0.75;
+        const minX = zone.box.minX - extraPadM;
+        const maxX = zone.box.maxX + extraPadM;
+        const minZ = zone.box.minZ - extraPadM;
+        const maxZ = zone.box.maxZ + extraPadM;
+        if (
+          (q1x >= minX && q1x <= maxX && q1z >= minZ && q1z <= maxZ) ||
+          (q3x >= minX && q3x <= maxX && q3z >= minZ && q3z <= maxZ)
+        ) {
+          return true;
+        }
+      }
+    }
   }
   return false;
 }
 
 /**
- * Builds a GeoJSON MultiPolygon covering every custom 3D landmark footprint (Bey Camii,
- * Atatürk Kent Meydanı, Tralleis, Magnesia, Ottoman külliyes, etc.) for MapLibre GL JS
- * `['>', ['distance', geojson], 0]` filtering on 3D extruded OSM buildings.
+ * Builds a GeoJSON MultiPolygon covering every custom 3D landmark footprint (ABB,
+ * Atatürk Kent Meydanı, Player Home) for MapLibre GL JS
+ * `['>', ['distance', geojson], 0]` filtering on 2D/3D OSM buildings.
  */
 export function createLandmarkExclusionMultiPolygon(): {
   type: 'MultiPolygon';
   coordinates: number[][][][];
 } {
-  const SIDES = 10;
+  const SIDES = 12;
   const polygons: number[][][][] = CUSTOM_LANDMARK_EXCLUSIONS.map((zone) => {
+    if (zone.box) {
+      const { minX, maxX, minZ, maxZ } = zone.box;
+      const corners: Array<[number, number]> = [
+        [minX, minZ],
+        [maxX, minZ],
+        [maxX, maxZ],
+        [minX, maxZ],
+      ];
+      const ring: number[][] = corners.map(([wx, wz]) => {
+        const [lng, lat] = worldXZToLngLat(wx, wz);
+        return [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
+      });
+      ring.push(ring[0]);
+      return [ring];
+    }
     const ring: number[][] = [];
     for (let i = 0; i < SIDES; i++) {
       const ang = (i * Math.PI * 2) / SIDES;

@@ -1037,6 +1037,24 @@ export default function App() {
             onResetAll={() => canvasRef.current?.sandboxResetAll()}
             onUndo={() => canvasRef.current?.sandboxUndo()}
             onToggleGridSnap={() => canvasRef.current?.sandboxToggleGridSnap()}
+            onExportLayout={() => {
+              const json = canvasRef.current?.sandboxExportLayoutJson();
+              if (!json) return;
+              navigator.clipboard?.writeText(json).catch(() => {});
+              try {
+                const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'efeler-bina-duzeni.json';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+              } catch {
+                // Clipboard copy already attempted
+              }
+            }}
             onAdjustZoom={handleAdjustZoom}
           />
         )}

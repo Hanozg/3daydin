@@ -362,7 +362,12 @@ export interface ColliderBox {
 
 export type SandboxToolMode = 'buildings' | 'trees' | 'roads';
 
-export type SandboxBuildingCategory = 'landmark' | 'player_home' | 'house' | 'custom_house';
+export type SandboxBuildingCategory =
+  | 'landmark'
+  | 'player_home'
+  | 'house'
+  | 'custom_house'
+  | 'map_building';
 
 export type SandboxCustomPropKind =
   | 'house'
@@ -486,6 +491,8 @@ export interface SandboxHudState {
   gridSnap: boolean;
   movedCount: number;
   customCount: number;
+  mapMovedCount?: number;
+  mapDeletedCount?: number;
   editedTreeCount: number;
   customTreeCount: number;
   deletedTreeCount: number;

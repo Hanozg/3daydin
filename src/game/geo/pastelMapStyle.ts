@@ -8,6 +8,11 @@ import {
   createKentMeydaniWaterMaskPolygon,
   createLandmarkExclusionMultiPolygon,
 } from './aydinGeo';
+import {
+  buildPopularPlacesGeoJSON,
+  POPULAR_PLACE_CATEGORY_META,
+  PopularPlaceCategory,
+} from '../../data/efeler/aydinPopularPlaces';
 
 /**
  * Real Aydın Efeler Lo-Fi Aegean MapLibre GL JS style powered by free OpenFreeMap
@@ -163,23 +168,6 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
     'all',
     ['>', ['distance', kentMeydaniWaterMask], 0],
     ['<', ['index-of', 'Meydan', waterNameStrExpr], 0],
-  ];
-
-  // Match Aydın's flagship multi-lane boulevards on OpenMapTiles transportation_name layer
-  const roadNameStrExpr: ExpressionSpecification = [
-    'to-string',
-    ['coalesce', ['get', 'name:tr'], ['get', 'name'], ''],
-  ];
-  const flagshipBoulevardFilter: FilterSpecification = [
-    'any',
-    ['>=', ['index-of', 'Adnan Menderes', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Hükümet', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Hukumet', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Egemenlik', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Atatürk', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Ataturk', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'İstasyon', roadNameStrExpr], 0],
-    ['>=', ['index-of', 'Istasyon', roadNameStrExpr], 0],
   ];
 
   return {
@@ -374,10 +362,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbOuter,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.minorCurbOuter, 13, 3.6),
+          'line-blur': 0.4,
         },
       },
       {
@@ -389,10 +379,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbOuter,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.secondaryCurbOuter, 12, 4.6),
+          'line-blur': 0.4,
         },
       },
       {
@@ -404,10 +396,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbOuter,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.primaryCurbOuter, 11, 5.4),
+          'line-blur': 0.4,
         },
       },
 
@@ -421,10 +415,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.pedestrianCasing,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.pedestrianCasing, 14, 3.0),
+          'line-blur': 0.4,
         },
       },
       {
@@ -436,10 +432,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.sidewalkMinor,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.minorSidewalk, 13, 3.0),
+          'line-blur': 0.4,
         },
       },
       {
@@ -451,10 +449,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.sidewalkMajor,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.secondarySidewalk, 12, 4.0),
+          'line-blur': 0.4,
         },
       },
       {
@@ -466,10 +466,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.sidewalkMajor,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.primarySidewalk, 11, 4.6),
+          'line-blur': 0.4,
         },
       },
 
@@ -484,10 +486,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbInnerLip,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.minorCurbInner, 14.5, 5.0),
+          'line-blur': 0.4,
         },
       },
       {
@@ -500,10 +504,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbInnerLip,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.secondaryCurbInner, 14, 6.4),
+          'line-blur': 0.4,
         },
       },
       {
@@ -516,10 +522,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.curbInnerLip,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.primaryCurbInner, 13.5, 7.8),
+          'line-blur': 0.4,
         },
       },
 
@@ -566,10 +574,12 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.asphaltMinor,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.minorAsphalt, 13, 1.8),
+          'line-blur': 0.45,
         },
       },
       {
@@ -581,10 +591,50 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.asphaltSecondary,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.secondaryAsphalt, 12, 2.8),
+          'line-blur': 0.45,
+        },
+      },
+      // Zero-offset concentric shoulder stripe on secondary roads (eliminates offset corner kinks & intersection spikes!)
+      {
+        id: 'road-secondary-shoulder-band',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 16.4,
+        filter: ['in', 'class', 'tertiary', 'secondary'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.asphaltShoulder,
+          'line-width': meterWidth(17.1, 16, 17.5),
+          'line-blur': 0.4,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 18.2, 0.56, 22, 0.72],
+        },
+      },
+      {
+        id: 'road-secondary-asphalt-core',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 16.4,
+        filter: ['in', 'class', 'tertiary', 'secondary'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.asphaltSecondary,
+          'line-width': meterWidth(16.6, 16, 17.0),
+          'line-blur': 0.4,
         },
       },
       {
@@ -596,153 +646,73 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         layout: {
           'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.asphaltPrimary,
           'line-width': meterWidth(ROAD_PHYSICAL_WIDTHS_M.primaryAsphalt, 11, 3.6),
+          'line-blur': 0.45,
+        },
+      },
+      // Zero-offset concentric shoulder stripe on primary boulevards (perfect curves & clean junctions!)
+      {
+        id: 'road-primary-shoulder-band',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 15.8,
+        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.asphaltShoulder,
+          'line-width': meterWidth(22.5, 15.8, 22.0),
+          'line-blur': 0.4,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.8, 0.0, 17.8, 0.65, 22, 0.8],
+        },
+      },
+      {
+        id: 'road-primary-asphalt-core',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 15.8,
+        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.asphaltPrimary,
+          'line-width': meterWidth(21.95, 15.8, 21.4),
+          'line-blur': 0.4,
         },
       },
 
-      // 5D. Asphalt Edge Shoulder Lines & Crisp Multi-Lane Two-Way Dividers (Gidiş-Geliş Şeritleri)
-      {
-        id: 'road-minor-shoulder-left',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 17.5,
-        filter: ['in', 'class', 'minor', 'living_street'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.16, 16, 0.3),
-          'line-offset': meterOffset(-ROAD_PHYSICAL_WIDTHS_M.minorShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 17.5, 0.0, 19.2, 0.44, 22, 0.58],
-        },
-      },
-      {
-        id: 'road-minor-shoulder-right',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 17.5,
-        filter: ['in', 'class', 'minor', 'living_street'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.16, 16, 0.3),
-          'line-offset': meterOffset(ROAD_PHYSICAL_WIDTHS_M.minorShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 17.5, 0.0, 19.2, 0.44, 22, 0.58],
-        },
-      },
-      {
-        id: 'road-secondary-shoulder-left',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 16.5,
-        filter: ['in', 'class', 'tertiary', 'secondary'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.2, 16, 0.35),
-          'line-offset': meterOffset(-ROAD_PHYSICAL_WIDTHS_M.secondaryShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.5, 0.0, 18.5, 0.55, 22, 0.7],
-        },
-      },
-      {
-        id: 'road-secondary-shoulder-right',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 16.5,
-        filter: ['in', 'class', 'tertiary', 'secondary'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.2, 16, 0.35),
-          'line-offset': meterOffset(ROAD_PHYSICAL_WIDTHS_M.secondaryShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.5, 0.0, 18.5, 0.55, 22, 0.7],
-        },
-      },
-      {
-        id: 'road-primary-shoulder-left',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 15.8,
-        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.24, 15.8, 0.4),
-          'line-offset': meterOffset(-ROAD_PHYSICAL_WIDTHS_M.primaryShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.8, 0.0, 18.0, 0.64, 22, 0.78],
-        },
-      },
-      {
-        id: 'road-primary-shoulder-right',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 15.8,
-        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.asphaltShoulder,
-          'line-width': meterWidth(0.24, 15.8, 0.4),
-          'line-offset': meterOffset(ROAD_PHYSICAL_WIDTHS_M.primaryShoulderOffset),
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.8, 0.0, 18.0, 0.64, 22, 0.78],
-        },
-      },
-      // Primary / Boulevard Directional Sub-Lane Dashes (2 lanes each way -> 4-lane boulevard!)
-      {
-        id: 'road-primary-sublane-left',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 16.2,
-        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.laneWhite,
-          'line-width': meterWidth(0.2, 16, 0.45),
-          'line-offset': meterOffset(-ROAD_PHYSICAL_WIDTHS_M.primarySubLaneOffset),
-          'line-dasharray': [7.0, 6.5],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0.0, 18.2, 0.72, 22, 0.88],
-        },
-      },
-      {
-        id: 'road-primary-sublane-right',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation',
-        minzoom: 16.2,
-        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
-        layout: { 'line-cap': 'butt', 'line-join': 'round' },
-        paint: {
-          'line-color': PASTEL_PALETTE.laneWhite,
-          'line-width': meterWidth(0.2, 16, 0.45),
-          'line-offset': meterOffset(ROAD_PHYSICAL_WIDTHS_M.primarySubLaneOffset),
-          'line-dasharray': [7.0, 6.5],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0.0, 18.2, 0.72, 22, 0.88],
-        },
-      },
+      // 5D. Smooth Anti-Aliased Lane Dividers & Zero-Offset Twin Golden Boulevard Medians
       {
         id: 'road-minor-centerline',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 16.2,
+        minzoom: 16.4,
         filter: ['in', 'class', 'minor', 'living_street'],
         layout: {
-          'line-cap': 'butt',
+          'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
+          'line-miter-limit': 1.4,
         },
         paint: {
           'line-color': PASTEL_PALETTE.laneMinorWhite,
           'line-width': meterWidth(0.2, 16, 0.55),
-          'line-dasharray': [5.8, 6.0],
-          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0.0, 18.2, 0.65, 22, 0.78],
+          'line-dasharray': [5.2, 6.2],
+          'line-blur': 0.4,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 18.2, 0.62, 22, 0.76],
         },
       },
       {
@@ -753,69 +723,100 @@ export function createLoFiPastelAydinStyle(): StyleSpecification {
         minzoom: 14.5,
         filter: ['in', 'class', 'tertiary', 'secondary'],
         layout: {
-          'line-cap': 'butt',
+          'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
+          'line-miter-limit': 1.4,
         },
         paint: {
           'line-color': PASTEL_PALETTE.laneWhite,
           'line-width': meterWidth(0.28, 14.5, 0.85),
-          'line-dasharray': [6.5, 5.5],
-          'line-opacity': 0.9,
+          'line-dasharray': [5.8, 5.6],
+          'line-blur': 0.4,
+          'line-opacity': 0.88,
         },
       },
+      // Primary / Boulevard Directional Sub-Lane Dashes (2 lanes each way -> smooth 4-lane boulevard)
       {
-        id: 'road-primary-centerline',
+        id: 'road-primary-sublane-left',
         type: 'line',
         source: 'openmaptiles',
         'source-layer': 'transportation',
-        minzoom: 13.8,
+        minzoom: 16.4,
         filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
         layout: {
-          'line-cap': 'butt',
+          'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
+          'line-miter-limit': 1.4,
         },
         paint: {
           'line-color': PASTEL_PALETTE.laneWhite,
-          'line-width': meterWidth(0.32, 13.8, 1.0),
-          'line-dasharray': [7.0, 5.0],
-          'line-opacity': 0.92,
-        },
-      },
-      // Prominent Twin Golden Divided Centerlines on Adnan Menderes, Hükümet, Egemenlik, Atatürk & İstasyon Blv.
-      {
-        id: 'road-flagship-boulevard-median-left',
-        type: 'line',
-        source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        minzoom: 13.5,
-        filter: flagshipBoulevardFilter,
-        layout: {
-          'line-cap': 'butt',
-          'line-join': 'round',
-        },
-        paint: {
-          'line-color': PASTEL_PALETTE.laneBoulevardGold,
-          'line-width': meterWidth(0.26, 13.5, 0.9),
-          'line-offset': meterOffset(-ROAD_PHYSICAL_WIDTHS_M.primaryMedianOffset),
-          'line-opacity': 0.96,
+          'line-width': meterWidth(0.2, 16, 0.45),
+          'line-offset': meterOffset(-5.4),
+          'line-dasharray': [5.6, 6.4],
+          'line-blur': 0.42,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 18.2, 0.68, 22, 0.84],
         },
       },
       {
-        id: 'road-flagship-boulevard-median-right',
+        id: 'road-primary-sublane-right',
         type: 'line',
         source: 'openmaptiles',
-        'source-layer': 'transportation_name',
-        minzoom: 13.5,
-        filter: flagshipBoulevardFilter,
+        'source-layer': 'transportation',
+        minzoom: 16.4,
+        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
         layout: {
-          'line-cap': 'butt',
+          'line-cap': 'round',
           'line-join': 'round',
+          'line-round-limit': 1.05,
+          'line-miter-limit': 1.4,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.laneWhite,
+          'line-width': meterWidth(0.2, 16, 0.45),
+          'line-offset': meterOffset(5.4),
+          'line-dasharray': [5.6, 6.4],
+          'line-blur': 0.42,
+          'line-opacity': ['interpolate', ['linear'], ['zoom'], 16.4, 0.0, 18.2, 0.68, 22, 0.84],
+        },
+      },
+      // Zero-offset concentric Twin Golden Divided Median on primary boulevards (aligned 100% with `transportation`, zero kinks!)
+      {
+        id: 'road-primary-median-gold-band',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 13.6,
+        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
         },
         paint: {
           'line-color': PASTEL_PALETTE.laneBoulevardGold,
-          'line-width': meterWidth(0.26, 13.5, 0.9),
-          'line-offset': meterOffset(ROAD_PHYSICAL_WIDTHS_M.primaryMedianOffset),
-          'line-opacity': 0.96,
+          'line-width': meterWidth(0.92, 13.6, 1.35),
+          'line-blur': 0.35,
+          'line-opacity': 0.94,
+        },
+      },
+      {
+        id: 'road-primary-median-center-gap',
+        type: 'line',
+        source: 'openmaptiles',
+        'source-layer': 'transportation',
+        minzoom: 15.4,
+        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
+        layout: {
+          'line-cap': 'round',
+          'line-join': 'round',
+          'line-round-limit': 1.05,
+        },
+        paint: {
+          'line-color': PASTEL_PALETTE.asphaltPrimary,
+          'line-width': meterWidth(0.36, 15.4, 0.5),
+          'line-blur': 0.3,
         },
       },
 
@@ -976,39 +977,9 @@ function makeSidewalkPaverImage(size = 64): { width: number; height: number; dat
   return { width: size, height: size, data };
 }
 
-function makeAsphaltAggregateImage(size = 64): { width: number; height: number; data: Uint8Array } {
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const n = tileNoise(x, y, 131);
-      const n2 = tileNoise(x >> 1, y >> 1, 179);
-      if (n > 0.84) {
-        data[idx] = 152;
-        data[idx + 1] = 156;
-        data[idx + 2] = 164;
-        data[idx + 3] = 66;
-      } else if (n < 0.16) {
-        data[idx] = 22;
-        data[idx + 1] = 24;
-        data[idx + 2] = 29;
-        data[idx + 3] = 74;
-      } else {
-        const v = n2 > 0.5 ? 92 : 38;
-        data[idx] = v;
-        data[idx + 1] = v + 2;
-        data[idx + 2] = v + 5;
-        data[idx + 3] = 24;
-      }
-    }
-  }
-  return { width: size, height: size, data };
-}
-
 /**
- * Registers lightweight procedural tileable textures (ground sandstone grain, travertine sidewalk
- * pavers, and asphalt aggregate) onto the MapLibre map so ground texture, sidewalk edges, and
- * asphalt surfaces look crisp and tactile in Walk Over-the-Shoulder view.
+ * Registers lightweight procedural tileable ground textures onto the MapLibre map.
+ * Kept intentionally lean (high minzoom, zero redundant asphalt-grain overdraw) for smooth 60 FPS driving.
  */
 export function installGroundTextureLayers(map: MapLibreMap): void {
   try {
@@ -1018,9 +989,6 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
     if (!map.hasImage('aegean-sidewalk-paver')) {
       map.addImage('aegean-sidewalk-paver', makeSidewalkPaverImage(64));
     }
-    if (!map.hasImage('aegean-asphalt-grain')) {
-      map.addImage('aegean-asphalt-grain', makeAsphaltAggregateImage(64));
-    }
 
     // 1. Subtle tactile sandstone grain across land, plazas & parks (sits under water & roads)
     if (!map.getLayer('ground-grain-overlay') && map.getLayer('water-fill')) {
@@ -1028,19 +996,19 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
         {
           id: 'ground-grain-overlay',
           type: 'background',
-          minzoom: 16.5,
+          minzoom: 17.5,
           paint: {
             'background-pattern': 'aegean-ground-grain',
             'background-opacity': [
               'interpolate',
               ['linear'],
               ['zoom'],
-              16.5,
+              17.5,
               0.0,
-              19.0,
-              0.42,
+              19.5,
+              0.38,
               22.0,
-              0.58,
+              0.52,
             ],
           },
         },
@@ -1048,7 +1016,7 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
       );
     }
 
-    // 2. Travertine stone paver texture on sidewalks (sits right under the bright inner curb lip)
+    // 2. Travertine stone paver texture on main sidewalks only when walking up close (minzoom 18.8)
     const sidewalkClasses: Array<{
       id: string;
       filter: FilterSpecification;
@@ -1056,13 +1024,6 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
       lowZoom: number;
       lowPx: number;
     }> = [
-      {
-        id: 'road-minor-sidewalk-paver',
-        filter: ['in', 'class', 'minor', 'service', 'track', 'living_street'],
-        widthM: ROAD_PHYSICAL_WIDTHS_M.minorSidewalk,
-        lowZoom: 13,
-        lowPx: 3.0,
-      },
       {
         id: 'road-secondary-sidewalk-paver',
         filter: ['in', 'class', 'tertiary', 'secondary'],
@@ -1087,9 +1048,9 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
               type: 'line',
               source: 'openmaptiles',
               'source-layer': 'transportation',
-              minzoom: 17.8,
+              minzoom: 18.8,
               filter: sw.filter,
-              layout: { 'line-cap': 'round', 'line-join': 'round' },
+              layout: { 'line-cap': 'round', 'line-join': 'round', 'line-round-limit': 1.05 },
               paint: {
                 'line-pattern': 'aegean-sidewalk-paver',
                 'line-width': meterWidth(sw.widthM, sw.lowZoom, sw.lowPx),
@@ -1097,12 +1058,12 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
                   'interpolate',
                   ['linear'],
                   ['zoom'],
-                  17.8,
+                  18.8,
                   0.0,
-                  19.8,
-                  0.45,
+                  20.4,
+                  0.42,
                   22.0,
-                  0.62,
+                  0.56,
                 ],
               },
             },
@@ -1111,71 +1072,273 @@ export function installGroundTextureLayers(map: MapLibreMap): void {
         }
       }
     }
+  } catch {
+    // Non-critical visual enhancement; base pastel vector layers remain intact
+  }
+}
 
-    // 3. Subtle mineral aggregate grain on asphalt (sits right under shoulder & dashed lane stripes)
-    const asphaltClasses: Array<{
-      id: string;
-      filter: FilterSpecification;
-      widthM: number;
-      lowZoom: number;
-      lowPx: number;
-    }> = [
-      {
-        id: 'road-minor-asphalt-grain',
-        filter: ['in', 'class', 'minor', 'service', 'track', 'living_street'],
-        widthM: ROAD_PHYSICAL_WIDTHS_M.minorAsphalt,
-        lowZoom: 13,
-        lowPx: 1.8,
-      },
-      {
-        id: 'road-secondary-asphalt-grain',
-        filter: ['in', 'class', 'tertiary', 'secondary'],
-        widthM: ROAD_PHYSICAL_WIDTHS_M.secondaryAsphalt,
-        lowZoom: 12,
-        lowPx: 2.8,
-      },
-      {
-        id: 'road-primary-asphalt-grain',
-        filter: ['in', 'class', 'primary', 'trunk', 'motorway'],
-        widthM: ROAD_PHYSICAL_WIDTHS_M.primaryAsphalt,
-        lowZoom: 11,
-        lowPx: 3.6,
-      },
-    ];
-    if (map.getLayer('road-minor-shoulder-left')) {
-      for (const asph of asphaltClasses) {
-        if (!map.getLayer(asph.id)) {
-          map.addLayer(
-            {
-              id: asph.id,
-              type: 'line',
-              source: 'openmaptiles',
-              'source-layer': 'transportation',
-              minzoom: 17.5,
-              filter: asph.filter,
-              layout: { 'line-cap': 'round', 'line-join': 'round' },
-              paint: {
-                'line-pattern': 'aegean-asphalt-grain',
-                'line-width': meterWidth(asph.widthM, asph.lowZoom, asph.lowPx),
-                'line-opacity': [
-                  'interpolate',
-                  ['linear'],
-                  ['zoom'],
-                  17.5,
-                  0.0,
-                  19.5,
-                  0.42,
-                  22.0,
-                  0.58,
-                ],
-              },
-            },
-            'road-minor-shoulder-left'
-          );
+function makePlacePinImageData(
+  fillHex: string,
+  strokeHex: string,
+  glyph: string
+): ImageData | null {
+  const w = 44;
+  const h = 54;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const cx = w / 2;
+  const cy = 19;
+  const r = 14.5;
+
+  // Soft ground drop shadow
+  ctx.fillStyle = 'rgba(42, 30, 20, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(cx, 50, 7.5, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Teardrop pin silhouette
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI * 0.82, Math.PI * 0.18, false);
+  ctx.quadraticCurveTo(cx + 9.5, 36, cx, 49);
+  ctx.quadraticCurveTo(cx - 9.5, 36, cx - r * Math.cos(Math.PI * 0.18), cy + r * Math.sin(Math.PI * 0.18));
+  ctx.closePath();
+
+  ctx.fillStyle = fillHex;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = strokeHex;
+  ctx.stroke();
+
+  // Inner subtle highlight ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r - 3.6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  ctx.fill();
+
+  // Center crisp symbol glyph
+  ctx.fillStyle = '#fffdf7';
+  ctx.font = '700 15px "Noto Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(glyph, cx, cy + 0.5);
+
+  return ctx.getImageData(0, 0, w, h);
+}
+
+/**
+ * Installs real-world Aydın Efeler popular places markers & close-range readable Turkish labels
+ * directly on GPU via MapLibre native symbol layers (zero per-frame JS overhead).
+ * Call AFTER adding the Three.js 3D custom layer so place pins & names stay crisp above buildings.
+ */
+export function installPopularPlaceLayers(map: MapLibreMap): void {
+  try {
+    const categories = Object.keys(POPULAR_PLACE_CATEGORY_META) as PopularPlaceCategory[];
+    for (const cat of categories) {
+      const iconId = `place-pin-${cat}`;
+      if (!map.hasImage(iconId)) {
+        const meta = POPULAR_PLACE_CATEGORY_META[cat];
+        const img = makePlacePinImageData(meta.color, meta.stroke, meta.glyph);
+        if (img) {
+          map.addImage(iconId, img, { pixelRatio: 2 });
         }
       }
     }
+
+    if (!map.getSource('aydin-popular-places')) {
+      map.addSource('aydin-popular-places', {
+        type: 'geojson',
+        data: buildPopularPlacesGeoJSON(),
+      });
+    }
+
+    // 1. Curated Real Aydın Popular Places (pins visible from medium range, names appear crisply up close)
+    if (!map.getLayer('aydin-popular-places-tier1')) {
+      map.addLayer({
+        id: 'aydin-popular-places-tier1',
+        type: 'symbol',
+        source: 'aydin-popular-places',
+        minzoom: 13.2,
+        filter: ['==', ['get', 'tier'], 1],
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-anchor': 'bottom',
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13.2, 0.72, 16.5, 0.96, 19.5, 1.12],
+          'icon-allow-overlap': true,
+          'text-field': [
+            'step',
+            ['zoom'],
+            ['get', 'name'],
+            17.2,
+            ['format', ['get', 'name'], {}, '\n', {}, ['get', 'subtitle'], { 'font-scale': 0.78 }],
+          ],
+          'text-font': ['Noto Sans Bold'],
+          'text-anchor': 'bottom',
+          'text-offset': [0, -2.15],
+          'text-pitch-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
+          'text-size': ['interpolate', ['linear'], ['zoom'], 14.5, 10.5, 17.0, 13.0, 20.0, 14.5],
+          'text-max-width': 13,
+          'text-padding': 4,
+          'text-optional': false,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 13.2, 0.78, 15.0, 0.96],
+          'text-color': '#3f2818',
+          'text-halo-color': 'rgba(255, 250, 240, 0.96)',
+          'text-halo-width': 2.2,
+          'text-halo-blur': 0.5,
+          // Names smoothly fade in as you get closer to the venue
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0.0, 15.6, 0.95],
+        },
+      });
+    }
+
+    if (!map.getLayer('aydin-popular-places-tier2')) {
+      map.addLayer({
+        id: 'aydin-popular-places-tier2',
+        type: 'symbol',
+        source: 'aydin-popular-places',
+        minzoom: 14.4,
+        filter: ['==', ['get', 'tier'], 2],
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-anchor': 'bottom',
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 14.4, 0.68, 17.0, 0.92, 19.5, 1.06],
+          'icon-allow-overlap': false,
+          'icon-padding': 3,
+          'text-field': [
+            'step',
+            ['zoom'],
+            ['get', 'name'],
+            17.6,
+            ['format', ['get', 'name'], {}, '\n', {}, ['get', 'subtitle'], { 'font-scale': 0.78 }],
+          ],
+          'text-font': ['Noto Sans Bold'],
+          'text-anchor': 'bottom',
+          'text-offset': [0, -2.05],
+          'text-pitch-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
+          'text-size': ['interpolate', ['linear'], ['zoom'], 15.4, 10.5, 17.4, 12.5, 20.0, 13.8],
+          'text-max-width': 12,
+          'text-padding': 4,
+          'text-optional': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 14.4, 0.0, 15.4, 0.92],
+          'text-color': '#493020',
+          'text-halo-color': 'rgba(255, 250, 240, 0.95)',
+          'text-halo-width': 2.0,
+          'text-halo-blur': 0.5,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 15.4, 0.0, 16.5, 0.94],
+        },
+      });
+    }
+
+    if (!map.getLayer('aydin-popular-places-tier3')) {
+      map.addLayer({
+        id: 'aydin-popular-places-tier3',
+        type: 'symbol',
+        source: 'aydin-popular-places',
+        minzoom: 15.6,
+        filter: ['==', ['get', 'tier'], 3],
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-anchor': 'bottom',
+          'icon-pitch-alignment': 'viewport',
+          'icon-rotation-alignment': 'viewport',
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 15.6, 0.66, 17.6, 0.88, 19.8, 1.0],
+          'icon-padding': 3,
+          'text-field': ['get', 'name'],
+          'text-font': ['Noto Sans Bold'],
+          'text-anchor': 'bottom',
+          'text-offset': [0, -1.95],
+          'text-pitch-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
+          'text-size': ['interpolate', ['linear'], ['zoom'], 16.2, 10.5, 18.2, 12.2],
+          'text-max-width': 11,
+          'text-padding': 4,
+          'text-optional': true,
+        },
+        paint: {
+          'icon-opacity': ['interpolate', ['linear'], ['zoom'], 15.6, 0.0, 16.6, 0.9],
+          'text-color': '#523724',
+          'text-halo-color': 'rgba(255, 250, 240, 0.94)',
+          'text-halo-width': 1.9,
+          'text-halo-blur': 0.4,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 16.2, 0.0, 17.2, 0.92],
+        },
+      });
+    }
+
+    // 2. Close-range real OSM local business & venue names (cafes, restaurants, pharmacies, banks, mosques, schools, shops)
+    if (!map.getLayer('aydin-osm-close-poi-labels')) {
+      map.addLayer({
+        id: 'aydin-osm-close-poi-labels',
+        type: 'symbol',
+        source: 'openmaptiles',
+        'source-layer': 'poi',
+        minzoom: 17.4,
+        filter: [
+          'all',
+          ['has', 'name'],
+          [
+            'in',
+            'class',
+            'cafe',
+            'restaurant',
+            'fast_food',
+            'bakery',
+            'pharmacy',
+            'hospital',
+            'clinic',
+            'bank',
+            'school',
+            'college',
+            'university',
+            'library',
+            'museum',
+            'theatre',
+            'cinema',
+            'park',
+            'place_of_worship',
+            'town_hall',
+            'post',
+            'shop',
+            'grocery',
+            'clothing_store',
+            'department_store',
+            'hotel',
+            'stadium',
+          ],
+        ],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name:tr'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-pitch-alignment': 'viewport',
+          'text-rotation-alignment': 'viewport',
+          'text-size': ['interpolate', ['linear'], ['zoom'], 17.4, 9.8, 19.5, 11.4],
+          'text-max-width': 10,
+          'text-padding': 6,
+          'text-anchor': 'center',
+          'symbol-sort-key': ['coalesce', ['get', 'rank'], 100],
+        },
+        paint: {
+          'text-color': '#573c28',
+          'text-halo-color': 'rgba(252, 246, 234, 0.92)',
+          'text-halo-width': 1.7,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 17.4, 0.0, 18.2, 0.86],
+        },
+      });
+    }
   } catch {
-    // Non-critical visual enhancement; base pastel vector layers remain intact
+    // Non-critical visual enhancement; core map rendering stays unaffected
   }
 }

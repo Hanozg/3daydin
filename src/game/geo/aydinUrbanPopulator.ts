@@ -2192,8 +2192,10 @@ export function createAydinUrbanPopulator(
   // PHASE 3: Dynamic Golden Hour / Evening Streetlights & Seasonal Foliage Sync
   // =========================================================================
 
-  let lightPoolUpdateAccum = 0.2;
+  let lightPoolUpdateAccum = 0.28;
   let lastSeasonKey = '';
+  const nearestLampIdx = new Int32Array(pooledPointLights.length);
+  const nearestLampDist = new Float64Array(pooledPointLights.length);
 
   const update = (params: UrbanPopulatorUpdateParams) => {
     const { dt, elapsed, lookX, lookZ, season, frostFactor, lampLevel, goldenWarmth, nightMix } =
@@ -2226,7 +2228,7 @@ export function createAydinUrbanPopulator(
 
     // 2. Snap pooled real PointLights to the closest street lamps near the player/camera
     lightPoolUpdateAccum += dt;
-    if (lightPoolUpdateAccum >= 0.14) {
+    if (lightPoolUpdateAccum >= 0.28) {
       lightPoolUpdateAccum = 0;
       const activeIntensity =
         glowFactor > 0.14 ? (glowFactor - 0.12) * (28 + Math.sin(elapsed * 2.1) * 1.1) : 0;
@@ -2237,14 +2239,14 @@ export function createAydinUrbanPopulator(
           pooledPointLights[i].intensity = 0;
         }
       } else {
-        // Find top K nearest lamps without allocating arrays
+        // Find top K nearest lamps with zero heap allocations
         const k = pooledPointLights.length;
-        const bestIdx: number[] = [];
-        const bestDist: number[] = [];
         for (let i = 0; i < k; i++) {
-          bestIdx.push(-1);
-          bestDist.push(Infinity);
+          nearestLampIdx[i] = -1;
+          nearestLampDist[i] = Infinity;
         }
+        const bestIdx = nearestLampIdx;
+        const bestDist = nearestLampDist;
 
         for (let i = 0; i < placedLamps.length; i++) {
           const lp = placedLamps[i];

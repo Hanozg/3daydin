@@ -24,21 +24,21 @@ export const JOURNAL_CATEGORY_LABELS: Record<JournalLandmarkCategory, string> = 
 export const LANDMARK_JOURNAL_META: Record<string, LandmarkJournalMeta> = {
   kentmeydani: {
     category: 'plaza_mall',
-    typology: 'Kent Meydanı & Anıt',
-    streetLocation: 'Adnan Menderes Blv. & İstasyon Blv. Kesişimi',
+    typology: 'Kent Meydanı & Bulvar Aksı',
+    streetLocation: 'Güzelhisar Mah. · Adnan Menderes Bulvarı',
     curatorialNote:
-      'Efeler kent merkezinin buluşma ekseni; Efeler Anıtı, dalgalanan bayrağı ve anıt önündeki turkuaz yansıtma havuzuyla şehir silüetinin odağını kurar.',
+      'Efeler’in kalbi; fıskiyeli süs havuzu, Atatürk Anıtı, kademeli oturma basamakları, bulvar kafeleri ve ışıklı restoran vitrinleriyle gün boyu yaşayan kent merkezi.',
     architecturalNote:
-      'Geniş traverten tören zemini, geometrik desenli yansıtma havuzu, kademeli anıt kaidesi ve çevresini saran palmiyeli yürüyüş bantlarıyla düzenlenmiştir.',
+      'Geniş traverten tören platformu, çok fıskiyeli yansıtma havuzu, bronz Atatürk Anıtı kaidesi, şemsiyeli dış mekân kafeleri ve meydan cepheli Popeyes · Burger King · Usta Dönerci vitrin hattından oluşur.',
   },
   saribelediye: {
     category: 'plaza_mall',
-    typology: 'Modern Kamu Binası',
-    streetLocation: 'Güzelhisar Mah. · Hükümet Bulvarı',
+    typology: 'Modern Kamu Binası (ABB)',
+    streetLocation: 'Adnan Menderes Blv. & Egemenlik Blv. Kesişimi',
     curatorialNote:
-      'Hükümet Bulvarı aksında yükselen cam silindir gövdesiyle kentin çağdaş yönetim simgesi; ön avlusundaki Atatürk Anıtı ile meydan sürekliliği sağlar.',
+      'Adnan Menderes ve Egemenlik Bulvarı kesişiminde yükselen dairesel cam giydirme gövdesi, giriş tabelası ve tören bayraklarıyla Aydın Büyükşehir Belediyesi’nin prestijli yönetim simgesidir.',
     architecturalNote:
-      'Eğrisel bronz-altın yansımalı cam cephe, kademeli dairesel üst kule ve dört basamaklı koyu granit kaideli ön avlu kompozisyonuyla öne çıkar.',
+      'Oval/dairesel planlı modern cam giydirme cephe, kademeli dairesel kat terasları, cam korkuluk bantları, granit giriş basamakları ve üçlü bayrak direği kompozisyonuyla tasarlanmıştır.',
   },
   forumaydin: {
     category: 'plaza_mall',
